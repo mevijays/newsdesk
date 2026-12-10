@@ -6,10 +6,11 @@ A package is **done** only after the lead has run its checks. Plan: [IMPLEMENTAT
 |---|---|---|---|---|
 | M0 Foundation | lead | done | Builds for macOS and Windows, Intel and ARM. WordPress 6.8 and 7.2 test sites accept application passwords over HTTP and HTTPS. | Windows builds not run on Windows |
 | Test data | lead | done | Local Docker WordPress is used for all tests (user decision, 2026-12-10); the copy of vishwakarmakiran.com on devk8s was dropped. Each site has 169 posts and 10 images in English, Hindi and Hinglish, with classic, plugin-block, table, embed and column posts for round-trip tests. | |
-| A. Store and secrets | agent A | done | Lead reran tests with the race detector: pass, coverage 90% and 88%. Lead read the migration, locking, outbox and encryption code. | Real macOS Keychain and Windows not exercised yet |
-| B. WordPress client | agent B | in progress | | |
-| C. Desktop shell and local API | agent C | reviewed | Lead reran tests with the race detector, including real two-launcher and crash tests: pass. Lead read the security, connect and launcher code. | Windows not run; macOS app bundle, Keychain and login item not exercised |
+| A. Store and secrets | agent A | done | Lead reran tests with the race detector: pass, coverage 90% and 88%. Lead read the migration, locking, outbox and encryption code. | Windows not exercised yet |
+| B. WordPress client | agent B | done | Lead reran all tests, including live ones on WordPress 6.8 and 7.2: pass. Lead read the transport, error, sign-in, post and media code. | Real Wordfence, Cloudflare and header-stripping hosts only simulated; Wordfence menu paths in messages not checked |
+| C. Desktop shell and local API | agent C | done | Lead reran tests with the race detector, including real two-launcher and crash tests: pass. Lead read the security, connect and launcher code. | Windows not run; macOS app bundle, login item and opening of the default browser not exercised |
 | D. UI shell | agent D | done | Lead reran type check, 113 tests and build: pass. Lead viewed first launch, profiles, dashboard, settings and the connect flow with mock data, in light and dark. | Approval tab not yet opened in a real Chrome, Safari or Edge; not viewed on Windows |
+| Milestone 1 end to end | lead | done on macOS | 2026-12-10, real build with a temporary data folder: approval with automatic return on 7.2 as editor; pasted password on 6.8 as contributor; wrong password; site down; second launch; forced kill and restart with the key read from the real Keychain; password revoked on the site; profile deleted and its password revoked; quit. No password in the log, address bar or referrer. | Run in the app's built-in browser, which blocks pop-ups, so the approval page was opened by its address. Not run on Windows. Reconnect was offered but not completed |
 | E to G (milestone 2) | | not started | | |
 | H to K (milestone 3) | | not started | | |
 | L, M (milestone 4) | | not started | | |
@@ -37,3 +38,21 @@ For milestone 2 (package F unless noted):
 - `aiBaseUrl` can change while the stored AI key stays, which would send the key to a new host. Tie the key to its host (package H).
 - Search indexes `Content`, not `Doc`, so the editor must save both (package E).
 - A 171-character Hindi headline gets a slug cut to 26 characters by WordPress, measured on 6.8 and 7.2 (package E: Latin slug suggestion).
+- Duplicate wording: `internal/api` has its own account warnings and `wp.AccountIssues` has the same. Keep one (package F).
+- The companion plugin namespace is assumed to be `newsdesk/v1` (package I).
+
+## WordPress behaviour the sync engine must handle
+
+Measured by package B on 6.8 and 7.2.
+- A post created with a date gets that date as its modified time, so a "modified since" cursor can skip or repeat it. Create a draft first, then update it.
+- `ModifiedAfter` excludes the exact second. Overlap the cursor.
+- `publish` on a scheduled post leaves it scheduled unless the current time is sent as `Date`.
+- `future` with a past date, or one 30 seconds ahead, publishes at once.
+- A draft's date is not a schedule. A pointer to a zero `Date` clears it.
+- `total` counts posts the user cannot edit. Page by `total`, not by item count.
+- WordPress deletes a contributor's slug on submit for review. Store the WordPress ID before that step.
+- Trashing adds `__trashed` to the slug.
+- WordPress strips scripts and iframes from authors' posts and may re-encode titles. Use the returned copy as the sync baseline.
+- A media slug comes from the file name. Use unique ASCII names so an upload can be found after a lost connection.
+- Creating a post or uploading is never repeated automatically. After `ErrOffline` it may exist, so look it up first.
+- Certificate errors are not `ErrOffline`. Rate limiting (429) is.

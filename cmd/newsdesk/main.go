@@ -1,36 +1,69 @@
 // Command newsdesk opens the NewsDesk UI in the default browser.
 //
-// Foundation version: serves the embedded UI only. Package C replaces this with
-// the launcher and background service described in docs/IMPLEMENTATION_PLAN.md.
+// The program the user starts is a short-lived launcher. It makes sure the
+// background service (the same binary with --serve) is running, opens the
+// browser and exits. If it stayed, macOS would not start it again on the next
+// double-click and the browser would not reopen.
 package main
 
 import (
+	"context"
+	"errors"
+	"flag"
 	"fmt"
-	"log"
-	"net"
-	"net/http"
-	"os/exec"
-	"runtime"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"newsdesk/internal/core"
-	"newsdesk/web"
+	"newsdesk/internal/desktop"
 )
 
-func main() {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+func run(args []string, stdout, stderr io.Writer) int {
+	// Older macOS versions add a process number when Finder starts an app.
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return strings.HasPrefix(a, "-psn_") })
+
+	flags := flag.NewFlagSet("newsdesk", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	isService := flags.Bool("serve", false, "run the background service")
+	version := flags.Bool("version", false, "print the version")
+	noBrowser := flags.Bool("no-browser", false, "print the address instead of opening the browser")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if *version {
+		fmt.Fprintln(stdout, "NewsDesk", core.Version)
+		return 0
+	}
+
+	dir, err := desktop.DataDir()
 	if err != nil {
-		log.Fatal(err)
-	}
-	url := "http://" + ln.Addr().String()
-	fmt.Println("NewsDesk", core.Version, url)
-	var open *exec.Cmd
-	if runtime.GOOS == "windows" {
-		open = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		err = fmt.Errorf("NewsDesk cannot use its data folder.\n\n%w", err)
+	} else if *isService {
+		err = serve(dir)
 	} else {
-		open = exec.Command("open", url)
+		err = launch(context.Background(), dir, *noBrowser, stdout)
 	}
-	if err := open.Start(); err != nil {
-		log.Print(err)
+	if err == nil {
+		return 0
 	}
-	log.Fatal(http.Serve(ln, http.FileServerFS(web.Files())))
+	// The launcher reads the service's stderr to explain why it did not start.
+	fmt.Fprintln(stderr, err)
+	if !*isService && !*noBrowser {
+		desktop.ShowError("NewsDesk could not start", err.Error())
+	}
+	return 1
 }
+
+// Files in the data folder.
+func runPath(dir string) string          { return filepath.Join(dir, "run.json") }
+func serviceLockPath(dir string) string  { return filepath.Join(dir, "service.lock") }
+func launcherLockPath(dir string) string { return filepath.Join(dir, "launcher.lock") }
+func logPath(dir string) string          { return filepath.Join(dir, "logs", "newsdesk.log") }
+func stderrPath(dir string) string       { return filepath.Join(dir, "logs", "service-stderr.log") }
+
+var errNotRunning = errors.New("the service is not running")
