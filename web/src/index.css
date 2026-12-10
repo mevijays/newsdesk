@@ -1,1 +1,100 @@
 @import 'tailwindcss';
+/* In a layer, so Tailwind utilities can size and hide icons. */
+@import 'font-awesome/css/font-awesome.min.css' layer(base);
+
+/* Each colour is light-dark(light, dark). The active side follows color-scheme, set below.
+   src/ui/contrast.test.ts checks the text pairs against WCAG AA. */
+@theme {
+  --color-paper: light-dark(#f2f4f1, #111716);
+  --color-surface: light-dark(#ffffff, #1a2220);
+  --color-sunken: light-dark(#e5e9e4, #242e2b);
+  --color-ink: light-dark(#14201e, #e9eeeb);
+  --color-soft: light-dark(#44524f, #b7c2be);
+  --color-faint: light-dark(#5c6966, #96a39f);
+  --color-line: light-dark(#d2d8d1, #2f3a37);
+  --color-edge: light-dark(#7b8783, #74817d);
+  --color-accent: light-dark(#0b5d57, #7accc0);
+  --color-accent-strong: light-dark(#084842, #9adcd2);
+  --color-on-accent: light-dark(#ffffff, #07211e);
+  --color-accent-wash: light-dark(#dcebe7, #1b3834);
+  --color-danger: light-dark(#a3261c, #ffa198);
+  --color-danger-strong: light-dark(#821c14, #ffbab3);
+  --color-on-danger: light-dark(#ffffff, #3a0a06);
+  --color-danger-wash: light-dark(#fae8e5, #3b1f1c);
+  --color-warn: light-dark(#784a00, #f0c060);
+  --color-warn-wash: light-dark(#fbefd2, #372b12);
+  --color-ok: light-dark(#1f643a, #82d19c);
+  --color-ok-wash: light-dark(#dff0e3, #1a3424);
+
+  /* System fonts only. Devanagari: Kohinoor on macOS, Nirmala on Windows. Keep line height at 1.4 or
+     more wherever names or headlines appear, so vowel signs are not clipped. */
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Kohinoor Devanagari', 'Nirmala UI', 'Nirmala Text',
+    'Noto Sans', 'Noto Sans Devanagari', sans-serif;
+  --font-serif:
+    'Iowan Old Style', Charter, 'Sitka Text', Cambria, Georgia, 'Kohinoor Devanagari', 'Nirmala UI',
+    'Nirmala Text', 'Noto Serif', 'Noto Serif Devanagari', serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'Noto Sans Mono', monospace;
+
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.12), 0 12px 32px -8px rgb(0 0 0 / 0.28);
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite alternate;
+
+  @keyframes shimmer {
+    to {
+      opacity: 0.45;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+  :root[data-theme='light'] {
+    color-scheme: light;
+  }
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-paper font-sans text-[0.9375rem]/6 text-ink antialiased;
+  }
+  button:not(:disabled),
+  [role='menuitem'],
+  label:has(input) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  /* Headings take focus only so screen readers announce a new step or page. */
+  h1[tabindex='-1']:focus {
+    outline: none;
+  }
+  dialog::backdrop {
+    background: rgb(8 14 13 / 0.55);
+  }
+}
+
+/* The thick-and-thin rule printed under a newspaper's nameplate. */
+@utility masthead-rule {
+  height: 6px;
+  border-top: 3px solid var(--color-ink);
+  border-bottom: 1px solid var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

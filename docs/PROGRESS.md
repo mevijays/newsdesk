@@ -9,7 +9,7 @@ A package is **done** only after the lead has run its checks. Plan: [IMPLEMENTAT
 | A. Store and secrets | agent A | done | Lead reran tests with the race detector: pass, coverage 90% and 88%. Lead read the migration, locking, outbox and encryption code. | Real macOS Keychain and Windows not exercised yet |
 | B. WordPress client | agent B | in progress | | |
 | C. Desktop shell and local API | agent C | in progress | | |
-| D. UI shell | agent D | in progress | | |
+| D. UI shell | agent D | done | Lead reran type check, 113 tests and build: pass. Lead viewed first launch, profiles, dashboard, settings and the connect flow with mock data, in light and dark. | Approval tab not yet opened in a real Chrome, Safari or Edge; not viewed on Windows |
 | E to G (milestone 2) | | not started | | |
 | H to K (milestone 3) | | not started | | |
 | L, M (milestone 4) | | not started | | |

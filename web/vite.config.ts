@@ -7,5 +7,5 @@ export default defineConfig({
   // public/.gitkeep is copied to dist so Go can embed the folder on a fresh checkout.
   build: { outDir: 'dist', emptyOutDir: true },
   server: { host: '127.0.0.1', port: 5199, strictPort: true },
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', setupFiles: 'src/test/setup.ts', css: true },
 })

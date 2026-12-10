@@ -67,6 +67,7 @@ export interface Settings {
   checkWordPressOrg: boolean
   startAtLogin: boolean
   activeProfileId: string
+  aiBaseUrl: string
   aiModel: string
   aiKeySet: boolean
   autosaveHistoryDays: number

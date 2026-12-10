@@ -28,7 +28,8 @@ paths:
         Arrives as a cross-site navigation, so the Strict session cookie is absent. The random single-use `state` is the authority.
         WordPress adds `site_url`, `user_login`, `password`, or `success=false`. The handler verifies that site_url belongs to the
         pending site, verifies the credentials, stores the profile, and returns a small HTML page with `Referrer-Policy: no-referrer`
-        and `Cache-Control: no-store`. That page replaces its own history entry so the password does not stay in the address bar, then opens `/`.
+        and `Cache-Control: no-store`. That page replaces its own history entry so the password does not stay in the address bar, tells the user to return to
+        their NewsDesk tab (which is polling and shows the result), and offers a plain link to `/` in case that tab was closed. It does not redirect.
       parameters:
         - { name: state, in: path, required: true, schema: { type: string } }
       responses: { "200": { description: HTML page } }
@@ -127,6 +128,7 @@ paths:
   /api/profiles/{id}/refresh:
     post:
       summary: Re-read account, capabilities and site details
+      description: When the site refuses the stored password the answer is 200 with `status` = `needs_reconnect`.
       responses:
         "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Profile" } } } }
         "503": { description: Code `offline`; the stored profile is unchanged, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
