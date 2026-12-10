@@ -213,7 +213,8 @@ func TestPostRoundTripAndLocking(t *testing.T) {
 	in := core.Post{ID: "p1", ProfileID: "a", WPID: 9, Title: "T", Doc: json.RawMessage(`{"type":"doc"}`), Content: "<p>x</p>",
 		Excerpt: "e", Slug: "s", Status: "future", ScheduledAt: &when, AuthorID: 3, AuthorName: "N", FeaturedMediaID: "m",
 		Categories: []int64{4, 2}, Tags: []string{"z", "a, b"}, Format: "video", Sticky: true, Meta: json.RawMessage(`{"k":[1]}`),
-		Link: "l", WordCount: 1, SyncState: "dirty", SyncError: "se", RemoteModified: &when, PublishedAt: &when, CreatedAt: when}
+		Link: "l", WordCount: 1, SyncState: "dirty", SyncIssue: &core.Issue{Code: "c", Title: "t"}, RemoteStatus: "draft",
+		Base: &core.RemotePost{ID: 9, Title: "b", Modified: when}, Theirs: &core.RemotePost{ID: 9, Title: "th"}, RemoteModified: &when, PublishedAt: &when, CreatedAt: when}
 	p1 := must(d.SavePost(ctx, in))(t)
 	want := in
 	want.Revision, want.UpdatedAt = 1, p1.UpdatedAt
@@ -256,9 +257,9 @@ func TestPostRoundTripAndLocking(t *testing.T) {
 	_, err = d.GetPostByWPID(ctx, "a", 0)
 	wantErr(t, err, core.ErrNotFound)
 
-	// The smallest post must encode with [] and {} but a null doc.
+	// The smallest post must encode with [] and {} and a null issue.
 	b := must(json.Marshal(must(d.SavePost(ctx, core.Post{ID: "min", ProfileID: "a"}))(t)))(t)
-	for _, part := range []string{`"categories":[]`, `"tags":[]`, `"meta":{}`, `"doc":null`, `"status":"draft"`, `"syncState":"local"`, `"format":"standard"`} {
+	for _, part := range []string{`"categories":[]`, `"tags":[]`, `"meta":{}`, `"syncIssue":null`, `"status":"draft"`, `"syncState":"local"`, `"format":"standard"`} {
 		if !strings.Contains(string(b), part) {
 			t.Errorf("%s lacks %s", b, part)
 		}
@@ -353,8 +354,8 @@ func TestListPosts(t *testing.T) {
 	at := func(h int) *time.Time { v := time.Date(2027, 1, 1, h, 0, 0, 0, time.UTC); return &v }
 	for i, p := range []core.Post{
 		{ID: "1", ProfileID: "a", Title: "banana", Status: "draft", AuthorID: 7, SyncState: "dirty"},
-		{ID: "2", ProfileID: "a", Title: "Apple", Status: "publish", PublishedAt: at(1)},
-		{ID: "3", ProfileID: "a", Title: "cherry", Status: "future", ScheduledAt: at(5)},
+		{ID: "2", ProfileID: "a", Title: "Apple", Status: "publish", Categories: []int64{3, 12}, PublishedAt: at(1)},
+		{ID: "3", ProfileID: "a", Title: "cherry", Status: "future", RemoteStatus: "future", Categories: []int64{1}, ScheduledAt: at(5)},
 		{ID: "4", ProfileID: "a", Title: "Date", Status: "future", ScheduledAt: at(3)},
 		{ID: "5", ProfileID: "b", Title: "elder", Status: "draft"},
 	} {
@@ -371,7 +372,9 @@ func TestListPosts(t *testing.T) {
 		{"all, newest first", core.PostFilter{}, "5 4 3 2 1", 5},
 		{"oldest first", core.PostFilter{ProfileID: "a", Asc: true}, "1 2 3 4", 4},
 		{"statuses", core.PostFilter{ProfileID: "a", Statuses: []string{"draft", "publish"}}, "2 1", 2},
-		{"sync state", core.PostFilter{SyncState: "dirty"}, "1", 1},
+		{"sync state", core.PostFilter{SyncStates: []string{"dirty", "error"}}, "1", 1},
+		{"remote status", core.PostFilter{RemoteStatuses: []string{"future"}}, "3", 1},
+		{"category", core.PostFilter{CategoryID: 12}, "2", 1},
 		{"author", core.PostFilter{AuthorID: 7}, "1", 1},
 		{"title ignores case", core.PostFilter{Sort: "title", Asc: true}, "2 1 3 4 5", 5},
 		{"title descending", core.PostFilter{Sort: "title"}, "5 4 3 1 2", 5},
@@ -398,6 +401,7 @@ func TestListPosts(t *testing.T) {
 	}
 	equal(t, must(d.CountPosts(ctx, "a"))(t), map[string]int{"draft": 1, "publish": 1, "future": 2})
 	equal(t, must(d.CountPosts(ctx, "none"))(t), map[string]int{})
+	equal(t, must(d.CountSyncStates(ctx, "a"))(t), map[string]int{"dirty": 1, "local": 3})
 }
 
 func TestPageSizes(t *testing.T) {
@@ -502,6 +506,23 @@ func TestMedia(t *testing.T) {
 	if d.SaveMedia(ctx, m) == nil {
 		t.Error("media moved to another profile")
 	}
+	must(d.SavePost(ctx, core.Post{ID: "f", ProfileID: "a", FeaturedMediaID: "m1"}))(t)
+	wantErr(t, d.DeleteMedia(ctx, "m1"), core.ErrInUse)
+	ok(t, d.DeletePost(ctx, "f"))
+	must(d.SavePost(ctx, core.Post{ID: "c", ProfileID: "a", Content: `<img src="newsdesk-media://m1">`}))(t)
+	wantErr(t, d.DeleteMedia(ctx, "m1"), core.ErrInUse)
+	ok(t, d.DeletePost(ctx, "c"))
+
+	patched := must(d.PatchMedia(ctx, "m1", func(m *core.Media) error { m.AltText, m.ID, m.ProfileID = "नदी", "zz", "b"; return nil }))(t)
+	equal(t, patched, must(d.GetMediaByWPID(ctx, "a", 8))(t))
+	if patched.ID != "m1" || patched.ProfileID != "a" || patched.AltText != "नदी" {
+		t.Errorf("patched: %+v", patched)
+	}
+	_, err := d.GetMediaByWPID(ctx, "a", 0)
+	wantErr(t, err, core.ErrNotFound)
+	_, err = d.PatchMedia(ctx, "nope", func(*core.Media) error { return nil })
+	wantErr(t, err, core.ErrNotFound)
+
 	ok(t, d.DeleteMedia(ctx, "m1"))
 	wantErr(t, d.DeleteMedia(ctx, "m1"), core.ErrNotFound)
 }

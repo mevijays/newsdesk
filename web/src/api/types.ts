@@ -79,6 +79,175 @@ export interface Bootstrap {
   settings: Settings
 }
 
+export type PostStatus = 'draft' | 'pending' | 'future' | 'publish' | 'private' | 'trash'
+export type SyncState = 'local' | 'dirty' | 'queued' | 'synced' | 'conflict' | 'error'
+
+/** What the user changes, through PATCH. */
+export interface PostFields {
+  title: string
+  /** WordPress block markup. Missing in lists and when empty. */
+  content?: string
+  excerpt: string
+  slug: string
+  featuredMediaId: string
+  categories: number[]
+  tags: string[]
+  format: string
+  sticky: boolean
+  meta: PostMeta
+}
+
+export interface PostMeta {
+  language?: 'auto' | 'en' | 'hi' | 'hinglish'
+  [key: string]: unknown
+}
+
+/** status is what the story has, or will have once it is sent; remoteStatus is what the site has now. */
+export interface Post extends PostFields {
+  id: string
+  profileId: string
+  wpId: number
+  status: PostStatus
+  remoteStatus: PostStatus | ''
+  scheduledAt: string | null
+  authorId: number
+  authorName: string
+  link: string
+  wordCount: number
+  syncState: SyncState
+  syncIssue: Issue | null
+  remoteModified: string | null
+  publishedAt: string | null
+  createdAt: string
+  updatedAt: string
+  revision: number
+}
+
+export interface PostPage {
+  items: Post[]
+  total: number
+}
+
+export interface PostCounts {
+  status: Partial<Record<PostStatus, number>>
+  sync: Partial<Record<SyncState, number>>
+}
+
+export interface SubmitRequest {
+  revision: number
+  status: Exclude<PostStatus, 'trash'>
+  scheduledAt?: string | null
+}
+
+export interface PostVersion {
+  id: number
+  postId: string
+  title: string
+  content?: string
+  reason: 'autosave' | 'manual' | 'before_sync' | 'before_ai' | 'conflict'
+  createdAt: string
+}
+
+export interface RemotePost {
+  id: number
+  title: string
+  content: string
+  excerpt: string
+  slug: string
+  status: string
+  date: string
+  modified: string
+  authorId: number
+  featuredMedia: number
+  categories: number[] | null
+  tags: number[] | null
+  format: string
+  sticky: boolean
+  link: string
+}
+
+export interface Conflict {
+  mine: Post
+  theirs: RemotePost
+  base: RemotePost | null
+}
+
+export interface Media {
+  id: string
+  profileId: string
+  wpId: number
+  sha256: string
+  fileName: string
+  mime: string
+  width: number
+  height: number
+  size: number
+  altText: string
+  caption: string
+  credit: string
+  remoteUrl: string
+  uploadState: 'local' | 'queued' | 'uploaded' | 'error'
+  createdAt: string
+}
+
+export interface SiteMedia {
+  wpId: number
+  mediaId: string
+  sourceUrl: string
+  thumbUrl: string
+  slug: string
+  fileName: string
+  mime: string
+  width: number
+  height: number
+  altText: string
+  caption: string
+  date: string
+}
+
+export interface SitePost {
+  wpId: number
+  postId: string
+  title: string
+  status: string
+  date: string
+  modified: string
+  link: string
+}
+
+export interface Term {
+  profileId: string
+  wpId: number
+  taxonomy: 'category' | 'post_tag'
+  name: string
+  slug: string
+  parentId: number
+  count: number
+}
+
+export interface SyncStatus {
+  online: boolean
+  syncing: boolean
+  lastSyncAt: string | null
+  queued: number
+  attention: number
+  issue: Issue | null
+  change: string
+}
+
+export interface OutboxEntry {
+  id: number
+  profileId: string
+  postId: string
+  action: 'save_post' | 'trash_post'
+  state: 'queued' | 'running' | 'blocked'
+  attempts: number
+  nextAttemptAt: string
+  lastError: string
+  createdAt: string
+  post: Post | null
+}
+
 export interface ApiErrorBody {
   error: { code: string; message: string; issue?: Issue }
 }

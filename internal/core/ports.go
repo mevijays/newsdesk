@@ -13,6 +13,8 @@ var (
 	ErrNotFound = errors.New("not found")
 	ErrStale    = errors.New("changed since it was loaded") // Post.Revision mismatch
 	ErrOffline  = errors.New("site not reachable")          // safe to retry later
+	ErrBusy     = errors.New("being sent right now")
+	ErrInUse    = errors.New("still used by a story")
 )
 
 // IssueError is a failure already explained for the user.
@@ -35,13 +37,33 @@ type Store interface {
 	GetProfile(ctx context.Context, id string) (Profile, error)
 	// SaveProfile inserts or updates.
 	SaveProfile(ctx context.Context, p Profile) error
+	// PatchProfile changes the stored profile in one transaction. Use it, not
+	// SaveProfile, for every change to an existing profile.
+	PatchProfile(ctx context.Context, id string, change func(*Profile) error) (Profile, error)
 	// DeleteProfile removes the profile, its secret and all of its local content.
 	DeleteProfile(ctx context.Context, id string) error
 
 	// SavePost inserts when Revision is 0, else updates only if the stored
 	// revision equals p.Revision (ErrStale otherwise). It returns the stored post
 	// with the new Revision and UpdatedAt, and keeps the search index current.
+	// It writes every field: use it to create a post, and in the sync engine to
+	// replace the text with the site's. Otherwise use the three methods below. An
+	// error from their change function is returned and nothing is stored.
 	SavePost(ctx context.Context, p Post) (Post, error)
+	// EditPost changes the user's fields (see Post), ErrStale on another revision.
+	// A synced post becomes dirty; other sync states stay. If no field differs,
+	// nothing is written and the revision stays.
+	EditPost(ctx context.Context, id string, revision int64, change func(*Post) error) (Post, error)
+	// SetPostSync changes the sync engine's fields. Compare Revision inside change
+	// to learn whether the user has edited meanwhile.
+	SetPostSync(ctx context.Context, id string, change func(*Post) error) (Post, error)
+	// QueuePost is SetPostSync at a given revision (ErrStale otherwise) that also
+	// replaces the post's waiting outbox items with the returned one. A running
+	// item stays and finishes first.
+	QueuePost(ctx context.Context, id string, revision int64, change func(*Post) (OutboxItem, error)) (Post, error)
+	// UnqueuePost is SetPostSync that also removes the post's waiting items. ErrBusy
+	// when one is running, ErrNotFound when there are none.
+	UnqueuePost(ctx context.Context, id string, change func(*Post) error) (Post, error)
 	GetPost(ctx context.Context, id string) (Post, error)
 	GetPostByWPID(ctx context.Context, profileID string, wpID int64) (Post, error)
 	ListPosts(ctx context.Context, f PostFilter) (PostPage, error)
@@ -49,6 +71,8 @@ type Store interface {
 	DeletePost(ctx context.Context, id string) error
 	// CountPosts returns the number of posts per status.
 	CountPosts(ctx context.Context, profileID string) (map[string]int, error)
+	// CountSyncStates returns the number of posts per sync state.
+	CountSyncStates(ctx context.Context, profileID string) (map[string]int, error)
 
 	AddPostVersion(ctx context.Context, v PostVersion) (int64, error)
 	ListPostVersions(ctx context.Context, postID string) ([]PostVersion, error) // newest first, no Doc or Content
@@ -56,9 +80,14 @@ type Store interface {
 	PruneAutosaves(ctx context.Context, before time.Time) (int64, error)
 
 	SaveMedia(ctx context.Context, m Media) error
+	// PatchMedia changes the stored media in one transaction.
+	PatchMedia(ctx context.Context, id string, change func(*Media) error) (Media, error)
 	GetMedia(ctx context.Context, id string) (Media, error)
+	GetMediaByWPID(ctx context.Context, profileID string, wpID int64) (Media, error)
 	FindMediaByHash(ctx context.Context, profileID, sha256 string) (Media, error)
 	ListMedia(ctx context.Context, profileID, search string, limit, offset int) ([]Media, int, error)
+	// DeleteMedia returns ErrInUse while a post shows the image: as featured image,
+	// or in its text while it is not on the site yet.
 	DeleteMedia(ctx context.Context, id string) error
 
 	// ReplaceTerms swaps the full cached set for one taxonomy in one transaction.
@@ -71,6 +100,11 @@ type Store interface {
 	ClaimOutbox(ctx context.Context, now time.Time) (OutboxItem, error)
 	UpdateOutbox(ctx context.Context, item OutboxItem) error
 	ListOutbox(ctx context.Context, profileID string) ([]OutboxItem, error) // excludes done
+	// WakeOutbox makes waiting items due now. With a postID it also releases that
+	// post's blocked items; without, it wakes the queued ones of the profile.
+	WakeOutbox(ctx context.Context, profileID, postID string) (int64, error)
+	// PruneOutbox removes done items created before the given time.
+	PruneOutbox(ctx context.Context, before time.Time) (int64, error)
 	// ResetRunningOutbox returns items left running by a crash to the queue.
 	ResetRunningOutbox(ctx context.Context) (int64, error)
 
@@ -106,21 +140,21 @@ type Credentials struct {
 
 // RemotePost is a post as WordPress returns it with context=edit. Times are UTC.
 type RemotePost struct {
-	ID            int64
-	Title         string // raw
-	Content       string // raw block markup
-	Excerpt       string // raw
-	Slug          string
-	Status        string
-	Date          time.Time
-	Modified      time.Time
-	AuthorID      int64
-	FeaturedMedia int64
-	Categories    []int64
-	Tags          []int64
-	Format        string
-	Sticky        bool
-	Link          string
+	ID            int64     `json:"id"`
+	Title         string    `json:"title"`   // raw
+	Content       string    `json:"content"` // raw block markup
+	Excerpt       string    `json:"excerpt"` // raw
+	Slug          string    `json:"slug"`
+	Status        string    `json:"status"`
+	Date          time.Time `json:"date"`
+	Modified      time.Time `json:"modified"`
+	AuthorID      int64     `json:"authorId"`
+	FeaturedMedia int64     `json:"featuredMedia"`
+	Categories    []int64   `json:"categories"`
+	Tags          []int64   `json:"tags"`
+	Format        string    `json:"format"`
+	Sticky        bool      `json:"sticky"`
+	Link          string    `json:"link"`
 }
 
 // PostWrite holds fields to create or change; nil fields are not sent.
@@ -143,15 +177,26 @@ type RemoteQuery struct {
 	Statuses      []string
 	ModifiedAfter time.Time
 	Slug          string
-	Page          int // from 1
-	PerPage       int // max 100
+	Search        string
+	AuthorID      int64 // 0 means anyone
+	Page          int   // from 1
+	PerPage       int   // max 100
 }
 
-// RemoteMedia is an uploaded attachment.
+// RemoteMedia is an attachment in the site's library. Upload and slug lookup may
+// leave the fields after Slug empty.
 type RemoteMedia struct {
-	ID        int64
-	SourceURL string
-	Slug      string
+	ID        int64     `json:"wpId"`
+	SourceURL string    `json:"sourceUrl"`
+	Slug      string    `json:"slug"`
+	ThumbURL  string    `json:"thumbUrl"` // a small size, or SourceURL
+	FileName  string    `json:"fileName"`
+	MIME      string    `json:"mime"`
+	Width     int       `json:"width"`
+	Height    int       `json:"height"`
+	AltText   string    `json:"altText"`
+	Caption   string    `json:"caption"` // plain text
+	Date      time.Time `json:"date"`
 }
 
 // MediaUpload describes a file to upload.
@@ -188,8 +233,47 @@ type WordPress interface {
 
 	UploadMedia(ctx context.Context, c Credentials, m MediaUpload) (RemoteMedia, error)
 	FindMediaBySlug(ctx context.Context, c Credentials, slug string) (RemoteMedia, error)
+	GetMedia(ctx context.Context, c Credentials, id int64) (RemoteMedia, error)
+	// ListMedia returns one page of images, newest first.
+	ListMedia(ctx context.Context, c Credentials, search string, page, perPage int) (items []RemoteMedia, total int, err error)
+	// UserNames returns display names by ID. Accounts the user may not see are missing.
+	UserNames(ctx context.Context, c Credentials, ids []int64) (map[int64]string, error)
 
 	ListTerms(ctx context.Context, c Credentials, taxonomy string) ([]Term, error)
 	// EnsureTag returns the ID of the tag, creating it if needed.
 	EnsureTag(ctx context.Context, c Credentials, name string) (int64, error)
+}
+
+// MediaFiles gives the sync engine the image bytes. Implemented by internal/media.
+type MediaFiles interface {
+	// Open returns ErrNotFound when the media has no file on this computer.
+	Open(m Media) (file io.ReadCloser, size int64, err error)
+}
+
+// Syncer is the only thing that changes posts on the site. Implemented by
+// internal/syncer. Methods with a post return it as stored afterwards. Refusals
+// the user can act on are *IssueError.
+type Syncer interface {
+	// Submit queues the story and returns at once, also offline.
+	Submit(ctx context.Context, postID string, r SubmitRequest) (Post, error)
+	// Cancel takes a waiting submit back. ErrBusy once sending has started.
+	Cancel(ctx context.Context, postID string) (Post, error)
+	// Retry sends a waiting or stopped story now.
+	Retry(ctx context.Context, postID string) (Post, error)
+	// Resolve settles a conflict. With copy, the new draft has the returned copyID.
+	Resolve(ctx context.Context, postID, choice string) (p Post, copyID string, err error)
+	// Trash moves a story to the trash, on the site too if it is there.
+	Trash(ctx context.Context, postID string) (Post, error)
+
+	// SyncNow starts a pull and wakes the outbox. It does not wait.
+	SyncNow(profileID string)
+	Status(ctx context.Context, profileID string) (SyncStatus, error)
+	// Changed tells the engine that the API changed local data, for SyncStatus.Change.
+	Changed(profileID string)
+
+	// The next four need the site and return ErrOffline without it.
+	SearchPosts(ctx context.Context, profileID, search string, page int) (items []SitePost, total int, err error)
+	ImportPost(ctx context.Context, profileID string, wpID int64) (Post, error)
+	SearchMedia(ctx context.Context, profileID, search string, page int) (items []SiteMedia, total int, err error)
+	ImportMedia(ctx context.Context, profileID string, wpID int64) (Media, error)
 }

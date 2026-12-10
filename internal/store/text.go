@@ -163,3 +163,14 @@ func ftsQuery(input string) string {
 func isWordRune(r rune) bool {
 	return unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.Co)
 }
+
+// countWords counts runs of letters, marks and digits between spaces, so "covid-19"
+// is one word and a lone dash is none.
+func countWords(plain string) (n int) {
+	for w := range strings.FieldsSeq(plain) {
+		if strings.ContainsFunc(w, isWordRune) {
+			n++
+		}
+	}
+	return n
+}

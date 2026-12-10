@@ -45,12 +45,34 @@ func (d *DB) SaveProfile(ctx context.Context, p core.Profile) error {
 	if p.ID == "" {
 		return errors.New("save profile: the ID is empty")
 	}
+	return wrap(d.write(ctx, func(tx *sql.Tx) error { return saveProfile(ctx, tx, p) }), "save profile %s", p.ID)
+}
+
+func (d *DB) PatchProfile(ctx context.Context, id string, change func(*core.Profile) error) (p core.Profile, err error) {
+	err = d.write(ctx, func(tx *sql.Tx) error {
+		if p, err = scanProfile(tx.QueryRowContext(ctx, `SELECT `+profileCols+` FROM profiles WHERE id = ?`, id)); err != nil {
+			return err
+		}
+		created := p.CreatedAt
+		if err := change(&p); err != nil {
+			return err
+		}
+		p.ID, p.CreatedAt = id, created
+		return saveProfile(ctx, tx, p)
+	})
+	if err != nil {
+		return core.Profile{}, wrap(err, "change profile %s", id)
+	}
+	return p, nil
+}
+
+func saveProfile(ctx context.Context, tx *sql.Tx, p core.Profile) error {
 	user, err := json.Marshal(p.User)
 	if err != nil {
-		return wrap(err, "save profile %s", p.ID)
+		return err
 	}
 	// Not INSERT OR REPLACE: that deletes the old row and cascades to all content.
-	_, err = d.exec(ctx, `INSERT INTO profiles (`+profileCols+`, username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err = tx.ExecContext(ctx, `INSERT INTO profiles (`+profileCols+`, username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET label = excluded.label, color = excluded.color, site_url = excluded.site_url,
 			rest_url = excluded.rest_url, site_name = excluded.site_name, timezone = excluded.timezone,
 			gmt_offset = excluded.gmt_offset, wp_version = excluded.wp_version, has_companion = excluded.has_companion,
@@ -62,7 +84,7 @@ func (d *DB) SaveProfile(ctx context.Context, p core.Profile) error {
 	if isUnique(err) {
 		err = ErrProfileExists
 	}
-	return wrap(err, "save profile %s", p.ID)
+	return err
 }
 
 // DeleteProfile does not remove image files from disk; the caller must.

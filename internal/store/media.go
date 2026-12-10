@@ -22,23 +22,54 @@ func (d *DB) SaveMedia(ctx context.Context, m core.Media) error {
 	if m.ID == "" {
 		return errors.New("save media: the ID is empty")
 	}
-	n, err := d.exec(ctx, `INSERT INTO media (`+mediaCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	return wrap(d.write(ctx, func(tx *sql.Tx) error { return saveMedia(ctx, tx, m) }), "save media %s", m.ID)
+}
+
+func saveMedia(ctx context.Context, tx *sql.Tx, m core.Media) error {
+	n, err := affected(tx.ExecContext(ctx, `INSERT INTO media (`+mediaCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET wp_id = excluded.wp_id, sha256 = excluded.sha256, file_name = excluded.file_name,
 			mime = excluded.mime, width = excluded.width, height = excluded.height, size = excluded.size,
 			alt_text = excluded.alt_text, caption = excluded.caption, credit = excluded.credit,
 			remote_url = excluded.remote_url, upload_state = excluded.upload_state
 		WHERE profile_id = excluded.profile_id`,
 		m.ID, m.ProfileID, m.WPID, m.SHA256, m.FileName, m.MIME, m.Width, m.Height, m.Size, m.AltText, m.Caption, m.Credit,
-		m.RemoteURL, orDefault(m.UploadState, "local"), millisOrNow(m.CreatedAt))
+		m.RemoteURL, orDefault(m.UploadState, "local"), millisOrNow(m.CreatedAt)))
 	if err == nil && n == 0 {
 		err = errors.New("it belongs to another profile")
 	}
-	return wrap(err, "save media %s", m.ID)
+	return err
+}
+
+func (d *DB) PatchMedia(ctx context.Context, id string, change func(*core.Media) error) (m core.Media, err error) {
+	err = d.write(ctx, func(tx *sql.Tx) error {
+		if m, err = getMedia(ctx, tx, `id = ?`, id); err != nil {
+			return err
+		}
+		old := m
+		if err := change(&m); err != nil {
+			return err
+		}
+		m.ID, m.ProfileID, m.CreatedAt = old.ID, old.ProfileID, old.CreatedAt
+		return saveMedia(ctx, tx, m)
+	})
+	if err != nil {
+		return core.Media{}, wrap(err, "change media %s", id)
+	}
+	return m, nil
+}
+
+func getMedia(ctx context.Context, q querier, where string, args ...any) (core.Media, error) {
+	return scanMedia(q.QueryRowContext(ctx, `SELECT `+mediaCols+` FROM media WHERE `+where, args...))
 }
 
 func (d *DB) GetMedia(ctx context.Context, id string) (core.Media, error) {
-	m, err := scanMedia(d.db.QueryRowContext(ctx, `SELECT `+mediaCols+` FROM media WHERE id = ?`, id))
+	m, err := getMedia(ctx, d.db, `id = ?`, id)
 	return m, wrap(err, "media %s", id)
+}
+
+func (d *DB) GetMediaByWPID(ctx context.Context, profileID string, wpID int64) (core.Media, error) {
+	m, err := getMedia(ctx, d.db, `profile_id = ? AND wp_id = ? AND wp_id > 0`, profileID, wpID)
+	return m, wrap(err, "media with WordPress ID %d", wpID)
 }
 
 // FindMediaByHash prefers a copy that is already uploaded. Media known only
@@ -76,7 +107,20 @@ func (d *DB) ListMedia(ctx context.Context, profileID, search string, limit, off
 
 // DeleteMedia does not remove the image file from disk; the caller must.
 func (d *DB) DeleteMedia(ctx context.Context, id string) error {
-	return wrap(mustChange(d.exec(ctx, `DELETE FROM media WHERE id = ?`, id)), "delete media %s", id)
+	err := d.write(ctx, func(tx *sql.Tx) error {
+		var used bool
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM posts WHERE featured_media_id = m.id)
+			OR EXISTS (SELECT 1 FROM posts WHERE profile_id = m.profile_id AND instr(content, ?) > 0)
+			FROM media m WHERE id = ?`, core.MediaURLPrefix+id, id).Scan(&used)
+		if err != nil {
+			return err
+		}
+		if used {
+			return core.ErrInUse
+		}
+		return mustChange(affected(tx.ExecContext(ctx, `DELETE FROM media WHERE id = ?`, id)))
+	})
+	return wrap(err, "delete media %s", id)
 }
 
 // ReplaceTerms takes the profile and taxonomy from its arguments, not from the

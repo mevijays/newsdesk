@@ -11,7 +11,11 @@ A package is **done** only after the lead has run its checks. Plan: [IMPLEMENTAT
 | C. Desktop shell and local API | agent C | done | Lead reran tests with the race detector, including real two-launcher and crash tests: pass. Lead read the security, connect and launcher code. | Windows not run; macOS app bundle, login item and opening of the default browser not exercised |
 | D. UI shell | agent D | done | Lead reran type check, 113 tests and build: pass. Lead viewed first launch, profiles, dashboard, settings and the connect flow with mock data, in light and dark. | Approval tab not yet opened in a real Chrome, Safari or Edge; not viewed on Windows |
 | Milestone 1 end to end | lead | done on macOS | 2026-12-10, real build with a temporary data folder: approval with automatic return on 7.2 as editor; pasted password on 6.8 as contributor; wrong password; site down; second launch; forced kill and restart with the key read from the real Keychain; password revoked on the site; profile deleted and its password revoked; quit. No password in the log, address bar or referrer. | Run in the app's built-in browser, which blocks pop-ups, so the approval page was opened by its address. Not run on Windows. Reconnect was offered but not completed |
-| E to G (milestone 2) | | not started | | |
+| M2 contracts and store | lead | done | `core`, `openapi.yaml`, `types.ts`, `editor/contract.ts`, migration 2. Store tests with the race detector pass, including upgrade from version 1 and user and engine writing at once. | |
+| E. Editor and block converter | agent E | in progress | | |
+| F. Sync and scheduler | agent F | in progress | | |
+| G. Story screens and media | agent G | in progress | | |
+| N. Local API and image files | agent N | in progress | | |
 | H to K (milestone 3) | | not started | | |
 | L, M (milestone 4) | | not started | | |
 | Release (milestone 5) | | not started | | |
@@ -23,7 +27,10 @@ store.Open(ctx, path string) (*store.DB, error)      // implements core.Store; r
 secrets.New(db *sql.DB, keys secrets.KeyStore) *secrets.Vault   // implements core.Secrets
 secrets.OSKeyStore() secrets.KeyStore                // macOS Keychain or Windows Credential Manager
 wp.New(wp.Options{HTTPClient, UserAgent}) *wp.Client // implements core.WordPress
-api.New(api.Deps{Store, Secrets, WordPress, UI fs.FS, ...}) // http.Handler plus lifecycle hooks
+api.New(api.Deps{Store, Secrets, WordPress, Sync core.Syncer, Media *media.Library, UI fs.FS, ...}) // http.Handler plus lifecycle hooks
+media.Open(dir string, client *http.Client) (*media.Library, error) // implements core.MediaFiles; files under dir/<profile>/
+syncer.New(syncer.Deps{Store, Secrets, WordPress, Files core.MediaFiles, Log, Now}) *syncer.Engine // implements core.Syncer
+(*syncer.Engine).Run(ctx)                            // blocks until ctx ends and running work has stopped
 ```
 
 `NEWSDESK_HOME` overrides the data folder (default `~/.newsdesk`). Tests must always set it to a temporary folder.
@@ -31,12 +38,11 @@ api.New(api.Deps{Store, Secrets, WordPress, UI fs.FS, ...}) // http.Handler plus
 ## Carried forward
 
 For milestone 2 (package F unless noted):
-- `SaveProfile` overwrites the whole row, so the API and sync engine could undo each other's `LastUsedAt` and `LastSyncAt`. Add a narrow update method.
-- Nothing removes finished outbox items. Add pruning.
+- `Store.PatchProfile` now exists; the API must use it for every change to an existing profile (package N).
+- The sync engine must call `PruneOutbox` and `PruneAutosaves`.
 - `ClaimOutbox` does not increase `Attempts`; the sync engine must.
 - Image files stay on disk when media or a profile is deleted, and a deleted image can still be a post's featured image (package G).
 - `aiBaseUrl` can change while the stored AI key stays, which would send the key to a new host. Tie the key to its host (package H).
-- Search indexes `Content`, not `Doc`, so the editor must save both (package E).
 - A 171-character Hindi headline gets a slug cut to 26 characters by WordPress, measured on 6.8 and 7.2 (package E: Latin slug suggestion).
 - Duplicate wording: `internal/api` has its own account warnings and `wp.AccountIssues` has the same. Keep one (package F).
 - The companion plugin namespace is assumed to be `newsdesk/v1` (package I).

@@ -10,7 +10,10 @@ info:
     - `Host` must be exactly `127.0.0.1:{port}`; otherwise 403 `bad_host`. `localhost` is redirected for page loads, refused for /api.
     - If `Origin` is sent it must be `http://127.0.0.1:{port}`; otherwise 403 `bad_origin`.
     - Methods other than GET need the header `X-NewsDesk: 1`; otherwise 403 `bad_origin`.
-    - Request bodies are JSON, at most 1 MiB, unknown fields rejected.
+    - Request bodies are JSON, at most 1 MiB (8 MiB where a story text is sent), unknown fields rejected.
+      Image upload sends the raw file instead.
+    - Shared answers: 409 `stale` (revision or state moved on), 409 `busy` (being sent right now), 409 `in_use`,
+      422 with an Issue code (the user can act on it), 503 `offline`.
     - Errors use the Error schema. Times are RFC 3339 UTC. Field names match internal/core/types.go.
     - Secrets are accepted but never returned.
 
@@ -132,6 +135,175 @@ paths:
       responses:
         "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Profile" } } } }
         "503": { description: Code `offline`; the stored profile is unchanged, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  # Writing. {id} under /api/profiles is the profile; everything listed belongs to it.
+  /api/profiles/{id}/posts:
+    get:
+      summary: "List stories. Query: status, sync (both repeatable), author, category, search, sort, asc=1, limit, offset. See core.PostFilter."
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/PostPage" } } } } }
+    post:
+      summary: Create a local draft
+      description: Body is PostFields, all optional. The author is the signed-in user.
+      responses: { "201": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } } }
+  /api/profiles/{id}/posts/counts:
+    get:
+      summary: Stories per status and per sync state
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: object, additionalProperties: { type: integer } }
+                  sync: { type: object, additionalProperties: { type: integer } }
+  /api/posts/{id}:
+    get: { responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } } } }
+    patch:
+      summary: Save the user's fields
+      description: |
+        `revision` is required: the one the change is based on. `reason` is autosave (default) or manual. Any subset of PostFields.
+        Keeps a history entry for every manual save, and for an autosave when the newest entry is older than 5 minutes.
+        The history entry holds the text as it was before this change for autosave, and after it for manual.
+        Saving never contacts the site.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/PostFields" }
+                - { type: object, required: [revision], properties: { revision: { type: integer }, reason: { type: string, enum: [autosave, manual] } } }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } }
+        "409": { description: "`stale`: changed in another tab or by a sync", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      summary: Remove a trashed story from this computer for good
+      description: Only with status trash and nothing queued, else 409 `stale`. A copy on the site stays in the site's trash.
+      responses: { "204": { description: Removed } }
+  /api/posts/{id}/submit:
+    post:
+      summary: Queue the story for the site, as it is at this revision
+      description: |
+        Body is core.SubmitRequest. Works offline. Replaces an earlier submit that has not started. Later edits are not included
+        until the next submit. Adds a before_sync history entry. 422 `no_publish_capability` when the account may not do this.
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } } }
+  /api/posts/{id}/cancel: { post: { summary: Take a waiting submit back, responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } } } } }
+  /api/posts/{id}/retry: { post: { summary: Send a waiting or stopped story now, responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } } } } }
+  /api/posts/{id}/trash: { post: { summary: Move to the trash, responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } } } } }
+  /api/posts/{id}/restore: { post: { summary: "Out of the trash, as a draft. Queued when the story is on the site.", responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } } } } }
+  /api/posts/{id}/duplicate: { post: { summary: New local draft with the same text, responses: { "201": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } } } } }
+  /api/posts/{id}/conflict:
+    get:
+      summary: Both versions. 404 unless syncState is conflict.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mine: { $ref: "#/components/schemas/Post" }
+                  theirs: { type: object, description: core.RemotePost }
+                  base: { type: object, nullable: true, description: "core.RemotePost, the last version both sides had" }
+    post:
+      summary: Settle it
+      requestBody:
+        content: { application/json: { schema: { type: object, required: [choice], properties: { choice: { type: string, enum: [mine, theirs, copy] } } } } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: object, properties: { post: { $ref: "#/components/schemas/Post" }, copyId: { type: string } } }
+  /api/posts/{id}/versions:
+    get:
+      summary: Local history, newest first, without text
+      responses: { "200": { content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { type: object, description: core.PostVersion } } } } } } } }
+  /api/posts/{id}/versions/{version}:
+    get:
+      summary: One history entry with its text. To go back to it, PATCH the story with its title and content.
+      responses: { "200": { content: { application/json: { schema: { type: object, description: core.PostVersion } } } } }
+  /api/profiles/{id}/terms:
+    get:
+      summary: "Cached categories or tags. Query: taxonomy=category|post_tag"
+      responses: { "200": { content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { type: object, description: core.Term } } } } } } } }
+
+  # Sync.
+  /api/profiles/{id}/sync:
+    get:
+      summary: Poll every 3 seconds while the page is visible. Reload what is on screen when `change` differs.
+      responses: { "200": { content: { application/json: { schema: { type: object, description: core.SyncStatus } } } } }
+    post: { summary: Sync now, responses: { "202": { description: Started } } }
+  /api/profiles/{id}/outbox:
+    get:
+      summary: Work that has not reached the site
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { type: object, description: "core.OutboxItem plus `post` (as in lists), or null when the story was removed here" }
+  /api/profiles/{id}/site-posts:
+    get:
+      summary: "Search the site itself, 20 per page. Query: search, page"
+      responses: { "200": { content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { type: object, description: core.SitePost } }, total: { type: integer } } } } } } }
+  /api/profiles/{id}/site-posts/{wpId}/import:
+    post: { summary: Bring one story to this computer, responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } } } }
+
+  # Images.
+  /api/profiles/{id}/media:
+    get:
+      summary: "Images on this computer. Query: search, limit, offset"
+      responses: { "200": { content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Media" } }, total: { type: integer } } } } } } }
+    post:
+      summary: Add an image
+      description: |
+        The body is the file itself, at most 50 MB; query fileName. JPEG, PNG, GIF and WebP, recognised by content. Turned upright,
+        shrunk to at most 2560 pixels, location and other hidden data removed. Animated GIFs stay as they are.
+        The same picture again gives the existing entry with 200. Works offline.
+      requestBody: { content: { "application/octet-stream": { schema: { type: string, format: binary } } } }
+      responses:
+        "201": { content: { application/json: { schema: { $ref: "#/components/schemas/Media" } } } }
+        "415": { description: Code `invalid`, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/media/{id}:
+    get: { responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Media" } } } } } }
+    patch:
+      description: "altText, caption, credit, fileName (base name without extension; only before upload)"
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Media" } } } } }
+    delete: { summary: "Remove from this computer, 409 `in_use` while a story needs it", responses: { "204": { description: Removed } } }
+  /api/media/{id}/file:
+    get:
+      summary: "The picture. Query: size=thumb (longest side 400) or full"
+      description: Site images without a local file are fetched once and kept. 404 when offline and not kept yet.
+      responses: { "200": { description: Image bytes } }
+  /api/media/{id}/edit:
+    post:
+      summary: Crop, turn or shrink into a new image. The original stays.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rotate: { type: integer, enum: [0, 90, 180, 270], description: Clockwise, applied first }
+                crop: { type: object, description: In pixels after turning, properties: { x: { type: integer }, y: { type: integer }, width: { type: integer }, height: { type: integer } } }
+                maxSide: { type: integer }
+      responses: { "201": { content: { application/json: { schema: { $ref: "#/components/schemas/Media" } } } } }
+  /api/profiles/{id}/site-media:
+    get:
+      summary: "Images in the site's library, 40 per page. Query: search, page"
+      responses: { "200": { content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { type: object, description: core.SiteMedia } }, total: { type: integer } } } } } } }
+  /api/profiles/{id}/site-media/{wpId}/import:
+    post: { summary: Make a site image usable in stories, responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Media" } } } } } }
+  /api/profiles/{id}/image:
+    get:
+      summary: "A picture inside a story that came from the site. Query: url"
+      description: |
+        Only http(s) addresses on the profile's own host and port, else 404. Fetched without credentials, accepted only if it is
+        an image, kept for offline use.
+      responses: { "200": { description: Image bytes } }
   /api/settings:
     get:
       responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } } }
@@ -152,7 +324,7 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string, description: "session_required, bad_host, bad_origin, invalid, not_found, stale, offline, internal, or an Issue code" }
+            code: { type: string, description: "session_required, bad_host, bad_origin, invalid, not_found, stale, busy, in_use, offline, internal, or an Issue code" }
             message: { type: string }
             issue: { $ref: "#/components/schemas/Issue" }
     Connection:
@@ -175,5 +347,22 @@ components:
         detail: { type: string }
         fix: { type: string }
     SiteCheck: { type: object, description: core.SiteCheck }
+    Post: { type: object, description: "core.Post. `content` is missing in lists." }
+    PostPage: { type: object, description: core.PostPage }
+    Media: { type: object, description: core.Media }
+    PostFields:
+      type: object
+      description: The user's fields of core.Post
+      properties:
+        title: { type: string }
+        content: { type: string, description: WordPress block markup; local images as in internal/core/mediaref.go }
+        excerpt: { type: string }
+        slug: { type: string }
+        featuredMediaId: { type: string }
+        categories: { type: array, items: { type: integer } }
+        tags: { type: array, items: { type: string } }
+        format: { type: string }
+        sticky: { type: boolean }
+        meta: { type: object, description: "Free for the UI; keys in use: language (auto, en, hi, hinglish)" }
     Profile: { type: object, description: core.Profile }
     Settings: { type: object, description: core.Settings }

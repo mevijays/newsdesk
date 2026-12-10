@@ -24,21 +24,7 @@ func (d *DB) EnqueueOutbox(ctx context.Context, items ...core.OutboxItem) ([]int
 	}
 	err := d.write(ctx, func(tx *sql.Tx) error {
 		for _, i := range items {
-			state := orDefault(i.State, "queued")
-			if err := checkState(state); err != nil {
-				return err
-			}
-			payload, err := rawJSON("payload", i.Payload, "{}")
-			if err != nil {
-				return err
-			}
-			res, err := tx.ExecContext(ctx, `INSERT INTO outbox (profile_id, post_id, action, payload, state, attempts, next_attempt_at, last_error, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				i.ProfileID, i.PostID, i.Action, payload, state, i.Attempts, millisOrNow(i.NextAttemptAt), i.LastError, millisOrNow(i.CreatedAt))
-			if err != nil {
-				return err
-			}
-			id, err := res.LastInsertId()
+			id, err := insertOutbox(ctx, tx, i)
 			if err != nil {
 				return err
 			}
@@ -50,6 +36,28 @@ func (d *DB) EnqueueOutbox(ctx context.Context, items ...core.OutboxItem) ([]int
 		return nil, wrap(err, "add to outbox")
 	}
 	return ids, nil
+}
+
+func insertOutbox(ctx context.Context, tx *sql.Tx, i core.OutboxItem) (int64, error) {
+	state := orDefault(i.State, "queued")
+	if err := checkState(state); err != nil {
+		return 0, err
+	}
+	payload, err := rawJSON("payload", i.Payload, "{}")
+	if err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO outbox (profile_id, post_id, action, payload, state, attempts, next_attempt_at, last_error, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		i.ProfileID, i.PostID, i.Action, payload, state, i.Attempts, millisOrNow(i.NextAttemptAt), i.LastError, millisOrNow(i.CreatedAt))
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func deleteWaiting(ctx context.Context, tx *sql.Tx, postID string) (int64, error) {
+	return affected(tx.ExecContext(ctx, `DELETE FROM outbox WHERE post_id = ? AND state IN ('queued', 'blocked')`, postID))
 }
 
 // ClaimOutbox takes due items oldest first. It leaves Attempts to the caller.
@@ -88,6 +96,18 @@ func (d *DB) ListOutbox(ctx context.Context, profileID string) ([]core.OutboxIte
 	rows, err := d.db.QueryContext(ctx, `SELECT `+outboxCols+` FROM outbox WHERE profile_id = ? AND state <> 'done' ORDER BY id`, profileID)
 	items, err := collect(rows, err, scanOutbox)
 	return items, wrap(err, "list outbox")
+}
+
+func (d *DB) WakeOutbox(ctx context.Context, profileID, postID string) (int64, error) {
+	n, err := d.exec(ctx, `UPDATE outbox SET state = 'queued', next_attempt_at = ?1
+		WHERE profile_id = ?2 AND CASE WHEN ?3 = '' THEN state = 'queued' ELSE post_id = ?3 AND state IN ('queued', 'blocked') END`,
+		now().UnixMilli(), profileID, postID)
+	return n, wrap(err, "wake outbox")
+}
+
+func (d *DB) PruneOutbox(ctx context.Context, before time.Time) (int64, error) {
+	n, err := d.exec(ctx, `DELETE FROM outbox WHERE state = 'done' AND created_at < ?`, before.UnixMilli())
+	return n, wrap(err, "prune outbox")
 }
 
 func (d *DB) ResetRunningOutbox(ctx context.Context) (int64, error) {

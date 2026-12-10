@@ -1,6 +1,6 @@
 # NewsDesk: implementation plan
 
-Working name: **NewsDesk** (rename any time before milestone 5). Written 2026-12-10. Status: **approved, milestone 1 in progress**.
+Working name: **NewsDesk** (rename any time before milestone 5). Written 2026-12-10. Status: **approved, milestone 1 done on macOS, milestone 2 in progress**.
 
 A single Go program for Windows and macOS. The user double-clicks it, their default browser opens, and they write, edit and review news stories offline. The app talks to WordPress only to sync, publish or schedule.
 
@@ -129,7 +129,9 @@ test/e2e/              Docker WordPress and browser tests
 2. Publishing queues ordered steps: upload images, create or find the post, set final content and status, verify.
 3. **No duplicates:** if the connection drops after WordPress created a post, a retry must find it rather than create a second. The app first creates a draft under a unique temporary slug and looks for that slug before retrying.
 4. **Conflicts:** before updating, the app compares the server's modified time with the last synced copy. If someone changed the post in WordPress, the user sees both versions side by side. Nothing is overwritten silently.
-5. Network failures retry with increasing delay. Permission and validation errors stop and tell the user what to fix.
+5. **What you approve is what goes out:** a submit stores a copy of the story in the outbox. Later typing is not included until the next submit.
+6. The block markup is the only stored form of the story text. There is no second editor format that could differ from it.
+7. Network failures retry with increasing delay. Permission and validation errors stop and tell the user what to fix.
 
 ### Security
 - Listens on `127.0.0.1` only, rejects unexpected `Host` and `Origin` headers, and requires a one-time launch token exchanged for a strict session cookie. This stops other websites from controlling the app through the browser.
@@ -183,12 +185,13 @@ Git repository, project skeleton, OpenAPI contract, database schema, fixtures, D
 
 **Checkpoint for you:** create a profile and connect to a real site.
 
-### Milestone 2: writing and publishing (3 agents)
+### Milestone 2: writing and publishing (4 agents)
 | Package | Agent builds | Done when |
 |---|---|---|
 | E. Editor and block converter | Tiptap editor, converter, locked unknown blocks, paste cleanup | fixture posts round-trip byte for byte |
-| F. Sync and scheduler | outbox, retries, conflicts, scheduling, verification | survives network loss and a forced kill at every step with no duplicate or lost post |
+| F. Sync and scheduler | pull, outbox, retries, conflicts, scheduling, verification | survives network loss and a forced kill at every step with no duplicate or lost post |
 | G. Post screens and media | lists, filters, search, media library, image tools, preview | full offline session works with the network disabled |
+| N. Local API and image files | story, sync and media routes; image storage, resizing, cropping | every route in the contract tested against the real store |
 
 **Checkpoint for you:** write offline, reconnect, publish and schedule. This is the first version worth showing a client.
 

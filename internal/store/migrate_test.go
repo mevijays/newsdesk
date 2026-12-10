@@ -147,6 +147,27 @@ func TestMigrationMayRebuildAParentTable(t *testing.T) {
 	must(up.GetPost(ctx, "p"))(t)
 }
 
+// Version 1 was the first one users had.
+func TestUpgradeFromVersion1KeepsPosts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.db")
+	old := must(open(ctx, path, migrations(t)[:1]))(t)
+	ok(t, old.SaveProfile(ctx, testProfile("a")))
+	must(old.db.Exec(`INSERT INTO posts (seq, id, profile_id, title, tags, content, created_at, updated_at, revision) VALUES (41, 'p', 'a', 'बाढ़', '["x"]', 'body', 5, 6, 7)`))(t)
+	must(old.db.Exec(`INSERT INTO posts_fts (rowid, title, body, tags) VALUES (41, 'बाढ़', 'body', 'x')`))(t)
+	must(old.AddPostVersion(ctx, core.PostVersion{PostID: "p", Reason: "manual"}))(t)
+	ok(t, old.Close())
+
+	d := openAt(t, path)
+	p := must(d.GetPost(ctx, "p"))(t)
+	if p.Title != "बाढ़" || p.Revision != 7 || p.Content != "body" || p.Tags[0] != "x" || p.Base != nil || p.SyncIssue != nil {
+		t.Errorf("after upgrade: %+v", p)
+	}
+	equal(t, must(d.ListPosts(ctx, core.PostFilter{Search: "body"}))(t).Total, 1)
+	equal(t, len(must(d.ListPostVersions(ctx, "p"))(t)), 1)
+	ok(t, d.DeletePost(ctx, "p")) // the reference from post_versions still points here
+	equal(t, count(t, d, `SELECT count(*) FROM post_versions`), 0)
+}
+
 func noTempFiles(t *testing.T, path string) {
 	t.Helper()
 	for _, e := range must(os.ReadDir(filepath.Dir(path)))(t) {

@@ -71,6 +71,14 @@ const (
 	IssueOldWordPress       = "wordpress_too_old"
 	IssueDifferentUser      = "different_user"
 	IssueDifferentSite      = "different_site"
+
+	IssueCannotPublish  = "no_publish_capability"
+	IssueConflict       = "conflict"        // changed here and on the site
+	IssueRemoteGone     = "remote_gone"     // trashed or deleted on the site
+	IssueMissedSchedule = "missed_schedule" // the time passed before it could be sent
+	IssueNotPublished   = "not_published"   // WordPress did not publish at the set time
+	IssueMediaMissing   = "media_missing"   // an image in the story has no file any more
+	IssueRejected       = "rejected"        // WordPress refused the story or an image
 )
 
 // SiteCheck is the result of probing a URL before connecting.
@@ -88,17 +96,27 @@ type SiteCheck struct {
 	Issues       []Issue `json:"issues"`
 }
 
-// Post is a story held locally. ID is a local UUID; WPID is 0 until it exists remotely.
+// Post is a story held locally. WPID is 0 until it exists remotely.
+//
+// Two writers share a post, each with its own fields:
+//   - the user, through Store.EditPost: Title, Content, Excerpt, Slug,
+//     FeaturedMediaID, Categories, Tags, Format, Sticky, Meta. Raises Revision.
+//   - the sync engine, through Store.SetPostSync and QueuePost: everything else,
+//     including Status and ScheduledAt. Leaves Revision alone.
+//
+// Content is the only source of truth for the story text. Images that are not on
+// the site yet are written in it as described in mediaref.go.
 type Post struct {
 	ID              string          `json:"id"`
 	ProfileID       string          `json:"profileId"`
 	WPID            int64           `json:"wpId"`
 	Title           string          `json:"title"`
-	Doc             json.RawMessage `json:"doc"`     // editor document; null until opened in the editor
-	Content         string          `json:"content"` // WordPress block markup
+	Doc             json.RawMessage `json:"-"`                 // unused
+	Content         string          `json:"content,omitempty"` // WordPress block markup
 	Excerpt         string          `json:"excerpt"`
 	Slug            string          `json:"slug"`
-	Status          string          `json:"status"` // desired WordPress status
+	Status          string          `json:"status"`       // status it has, or will have once queued work is sent
+	RemoteStatus    string          `json:"remoteStatus"` // status on the site at the last sync; "" if never sent
 	ScheduledAt     *time.Time      `json:"scheduledAt"`
 	AuthorID        int64           `json:"authorId"`
 	AuthorName      string          `json:"authorName"`
@@ -109,14 +127,19 @@ type Post struct {
 	Sticky          bool            `json:"sticky"`
 	Meta            json.RawMessage `json:"meta"` // SEO and other optional fields
 	Link            string          `json:"link"`
-	WordCount       int             `json:"wordCount"`
+	WordCount       int             `json:"wordCount"` // set by the store
 	SyncState       string          `json:"syncState"`
-	SyncError       string          `json:"syncError"`
+	SyncIssue       *Issue          `json:"syncIssue"`      // set with conflict and error, and as a warning with other states
 	RemoteModified  *time.Time      `json:"remoteModified"` // modified_gmt of the last synced copy
 	PublishedAt     *time.Time      `json:"publishedAt"`
 	CreatedAt       time.Time       `json:"createdAt"`
 	UpdatedAt       time.Time       `json:"updatedAt"`
-	Revision        int64           `json:"revision"` // increases on every local save; optimistic lock
+	Revision        int64           `json:"revision"` // increases when the user's fields change; optimistic lock
+
+	// Not in lists. Base is the site's copy at the last sync, as WordPress returned
+	// it. Theirs is the site's newer copy while SyncState is conflict.
+	Base   *RemotePost `json:"-"`
+	Theirs *RemotePost `json:"-"`
 }
 
 // WordPress post statuses.
@@ -141,18 +164,20 @@ const (
 
 // PostFilter selects posts for lists. Zero values mean "any".
 type PostFilter struct {
-	ProfileID string
-	Statuses  []string
-	SyncState string
-	AuthorID  int64
-	Search    string // full-text
-	Sort      string // updated (default) | title | scheduled | published
-	Asc       bool
-	Limit     int // default 50, max 200
-	Offset    int
+	ProfileID      string
+	Statuses       []string
+	RemoteStatuses []string
+	SyncStates     []string
+	AuthorID       int64
+	CategoryID     int64
+	Search         string // full-text
+	Sort           string // updated (default) | title | scheduled | published
+	Asc            bool
+	Limit          int // default 50, max 200
+	Offset         int
 }
 
-// PostPage omits Doc and Content on its items.
+// PostPage omits Content, Base and Theirs on its items.
 type PostPage struct {
 	Items []Post `json:"items"`
 	Total int    `json:"total"`
@@ -204,13 +229,59 @@ type OutboxItem struct {
 	ID            int64           `json:"id"`
 	ProfileID     string          `json:"profileId"`
 	PostID        string          `json:"postId"`
-	Action        string          `json:"action"` // upload_media | save_post | trash_post | verify_publish
-	Payload       json.RawMessage `json:"payload"`
-	State         string          `json:"state"` // queued | running | blocked | done
+	Action        string          `json:"action"` // save_post | trash_post
+	Payload       json.RawMessage `json:"-"`      // private to the sync engine
+	State         string          `json:"state"`  // queued | running | blocked | done
 	Attempts      int             `json:"attempts"`
 	NextAttemptAt time.Time       `json:"nextAttemptAt"`
 	LastError     string          `json:"lastError"`
 	CreatedAt     time.Time       `json:"createdAt"`
+}
+
+// SubmitRequest asks to bring the story to the site as it is at Revision.
+// Status is draft, pending, future, publish or private; future needs ScheduledAt.
+// Updating a published story is a submit with status publish.
+type SubmitRequest struct {
+	Revision    int64      `json:"revision"`
+	Status      string     `json:"status"`
+	ScheduledAt *time.Time `json:"scheduledAt"`
+}
+
+// SyncStatus is polled by the UI every few seconds.
+type SyncStatus struct {
+	Online     bool       `json:"online"`     // the site answered the last request
+	Syncing    bool       `json:"syncing"`    // a pull or a send is running
+	LastSyncAt *time.Time `json:"lastSyncAt"` // last complete pull
+	Queued     int        `json:"queued"`     // outbox items waiting or running
+	Attention  int        `json:"attention"`  // posts in conflict or error
+	Issue      *Issue     `json:"issue"`      // why the last pull failed
+	// Change is different whenever posts, media, terms or the outbox of this profile
+	// may have changed. Compare for equality only.
+	Change string `json:"change"`
+}
+
+// How to settle a conflict.
+const (
+	ResolveMine   = "mine"   // send my version over theirs
+	ResolveTheirs = "theirs" // take theirs; mine stays in the history
+	ResolveCopy   = "copy"   // take theirs and keep mine as a new local draft
+)
+
+// SitePost is a post found on the site that may not be on this computer.
+type SitePost struct {
+	WPID     int64     `json:"wpId"`
+	PostID   string    `json:"postId"` // local ID, "" if not here
+	Title    string    `json:"title"`
+	Status   string    `json:"status"`
+	Date     time.Time `json:"date"`
+	Modified time.Time `json:"modified"`
+	Link     string    `json:"link"`
+}
+
+// SiteMedia is an image in the site's library that may not be on this computer.
+type SiteMedia struct {
+	RemoteMedia
+	MediaID string `json:"mediaId"` // local ID, "" if not here
 }
 
 // Settings are per installation.
