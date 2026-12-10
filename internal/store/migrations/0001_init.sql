@@ -48,13 +48,14 @@ CREATE INDEX media_profile ON media(profile_id, created_at DESC);
 CREATE UNIQUE INDEX media_wp ON media(profile_id, wp_id) WHERE wp_id > 0;
 CREATE INDEX media_hash ON media(profile_id, sha256);
 
+-- seq is the posts_fts rowid. It must be declared: VACUUM may renumber implicit rowids.
+-- doc and content stay last so that lists do not read through them to reach other columns.
 CREATE TABLE posts (
-  id                TEXT PRIMARY KEY,
+  seq               INTEGER PRIMARY KEY,
+  id                TEXT NOT NULL UNIQUE,
   profile_id        TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   wp_id             INTEGER NOT NULL DEFAULT 0,
   title             TEXT NOT NULL DEFAULT '',
-  doc               TEXT,
-  content           TEXT NOT NULL DEFAULT '',
   excerpt           TEXT NOT NULL DEFAULT '',
   slug              TEXT NOT NULL DEFAULT '',
   status            TEXT NOT NULL DEFAULT 'draft',
@@ -75,15 +76,20 @@ CREATE TABLE posts (
   published_at      INTEGER,
   created_at        INTEGER NOT NULL,
   updated_at        INTEGER NOT NULL,
-  revision          INTEGER NOT NULL DEFAULT 1
+  revision          INTEGER NOT NULL DEFAULT 1,
+  doc               TEXT,
+  content           TEXT NOT NULL DEFAULT ''
 );
 CREATE UNIQUE INDEX posts_wp ON posts(profile_id, wp_id) WHERE wp_id > 0;
 CREATE INDEX posts_list ON posts(profile_id, status, updated_at DESC);
+CREATE INDEX posts_recent ON posts(profile_id, updated_at DESC);
 CREATE INDEX posts_due ON posts(scheduled_at) WHERE scheduled_at IS NOT NULL;
 
--- Kept in step by the store in the same transaction as posts. body is plain text.
+-- Kept in step by the store in the same transaction as posts; rowid is posts.seq.
+-- All columns are plain text. Marks (M*) must be token characters, otherwise Hindi and
+-- other Indic words are split at every vowel sign.
 CREATE VIRTUAL TABLE posts_fts USING fts5(
-  post_id UNINDEXED, title, body, tags, tokenize = 'unicode61 remove_diacritics 1'
+  title, body, tags, tokenize = "unicode61 remove_diacritics 2 categories 'L* M* N* Co'"
 );
 
 CREATE TABLE post_versions (
@@ -131,6 +137,7 @@ CREATE TABLE review_notes (
   body       TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE INDEX review_notes_post ON review_notes(post_id, id);
 
 CREATE TABLE site_snapshots (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

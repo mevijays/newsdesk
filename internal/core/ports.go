@@ -83,7 +83,7 @@ type Store interface {
 }
 
 // Secrets stores encrypted values in the same database. Implemented by internal/secrets.
-// Names: "profile:<id>" for application passwords, "ai:anthropic" for the AI key.
+// Names: "profile:<id>" for application passwords, "ai:key" for the AI key.
 type Secrets interface {
 	Set(ctx context.Context, name, value string) error
 	Get(ctx context.Context, name string) (string, error) // ErrNotFound when absent
@@ -93,8 +93,9 @@ type Secrets interface {
 // ProfileSecret is the Secrets name of a profile's application password.
 func ProfileSecret(profileID string) string { return "profile:" + profileID }
 
-// AISecret is the Secrets name of the Anthropic API key.
-const AISecret = "ai:anthropic"
+// AISecret is the Secrets name of the AI endpoint key. It may be absent: local
+// endpoints often need none.
+const AISecret = "ai:key"
 
 // Credentials identify one account on one site.
 type Credentials struct {

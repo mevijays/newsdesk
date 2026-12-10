@@ -5,7 +5,8 @@ A package is **done** only after the lead has run its checks. Plan: [IMPLEMENTAT
 | Package | Owner | State | Evidence | Open issues |
 |---|---|---|---|---|
 | M0 Foundation | lead | done | Builds for macOS and Windows, Intel and ARM. WordPress 6.8 and 7.2 test sites accept application passwords over HTTP and HTTPS. | Windows builds not run on Windows |
-| A. Store and secrets | agent A | in progress | | |
+| Demo site wpdemo.mylab.lan | lead | blocked | | Copy of vishwakarmakiran.com on devk8s, requested 2026-12-10. Lab network not reachable from the development Mac. |
+| A. Store and secrets | agent A | done | Lead reran tests with the race detector: pass, coverage 90% and 88%. Lead read the migration, locking, outbox and encryption code. | Real macOS Keychain and Windows not exercised yet |
 | B. WordPress client | agent B | in progress | | |
 | C. Desktop shell and local API | agent C | in progress | | |
 | D. UI shell | agent D | in progress | | |
@@ -25,3 +26,12 @@ api.New(api.Deps{Store, Secrets, WordPress, UI fs.FS, ...}) // http.Handler plus
 ```
 
 `NEWSDESK_HOME` overrides the data folder (default `~/.newsdesk`). Tests must always set it to a temporary folder.
+
+## Carried forward
+
+For milestone 2 (package F unless noted):
+- `SaveProfile` overwrites the whole row, so the API and sync engine could undo each other's `LastUsedAt` and `LastSyncAt`. Add a narrow update method.
+- Nothing removes finished outbox items. Add pruning.
+- `ClaimOutbox` does not increase `Attempts`; the sync engine must.
+- Image files stay on disk when media or a profile is deleted, and a deleted image can still be a post's featured image (package G).
+- Search indexes `Content`, not `Doc`, so the editor must save both (package E).

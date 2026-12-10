@@ -1,6 +1,6 @@
 # NewsDesk: implementation plan
 
-Working name: **NewsDesk** (rename any time before milestone 5). Written 2026-12-10. Status: **waiting for go-ahead**.
+Working name: **NewsDesk** (rename any time before milestone 5). Written 2026-12-10. Status: **approved, milestone 1 in progress**.
 
 A single Go program for Windows and macOS. The user double-clicks it, their default browser opens, and they write, edit and review news stories offline. The app talks to WordPress only to sync, publish or schedule.
 
@@ -10,12 +10,13 @@ A single Go program for Windows and macOS. The user double-clicks it, their defa
 |---|---|---|
 | WordPress connection | Core REST API (`/wp-json/wp/v2`) | Built into every modern WordPress. WordPress has no SOAP API. XML-RPC is widely blocked by hosts and security plugins. |
 | Sign-in | WordPress **Application Password**, created through a guided "Connect" button | Core REST does not accept the normal account password. See 2.1. |
-| Extra site data | Small optional **companion plugin** (PHP) | Core REST does not expose logged-in users or available updates. See 2.2. |
+| Extra site data | Our own small optional **companion plugin** (PHP), written in this repository | Core REST does not expose logged-in users or available updates. No third-party plugin is required for any feature. See 2.2. |
 | Local storage | SQLite through `modernc.org/sqlite`, in `~/.newsdesk/` | No C compiler needed. Test build worked for macOS and Windows, Intel and ARM, from this Mac. Full-text search (FTS5) works. |
 | Secrets | Encrypted in SQLite (AES-256-GCM), key held in macOS Keychain or Windows Credential Manager | Keeps everything in SQLite as requested, but a copied database file does not leak passwords. |
 | Frontend | React, TypeScript, Tailwind CSS 4, Font Awesome 4.7, Chart.js 4, built by Vite and embedded in the binary | Works fully offline, no CDN. |
 | Editor | Tiptap 3 (MIT core and extensions) with our own WordPress block converter | Mature and free. The converter is the hard part, see 2.4. |
-| AI | Official Anthropic Go SDK (`anthropic-sdk-go/v2`), default `claude-opus-5-5`, model selectable in Settings | Behind an interface, so another provider or a local model can be added. |
+| AI | Any **OpenAI-compatible** endpoint. The user enters base URL, key and model in Settings | Publishers choose and pay for their own provider, including a local model. AI stays off and hidden until configured. |
+| Languages | English, Hindi (Devanagari) and Hinglish (Hindi in Latin letters, or mixed) | See 2.7. |
 
 ## 2. Findings that shape the design
 
@@ -67,6 +68,16 @@ WordPress stores posts as HTML with block markers. Any block the editor does not
 - Windows does not hide dot folders, so the app also sets the hidden attribute.
 - Unsigned downloads trigger macOS Gatekeeper and Windows SmartScreen warnings. Client distribution needs an Apple Developer ID and a Windows signing certificate. Development does not.
 
+### 2.7 English, Hindi and Hinglish
+- **Search:** SQLite's default word splitter breaks Hindi words at every vowel sign. The index is configured to keep them whole (tested).
+- **Web addresses:** WordPress stores Hindi slugs percent-encoded, about nine characters per letter, with a 200-character limit, so long Hindi headlines get cut. The editor offers a Latin-letter slug suggestion that the writer can change.
+- **Spelling and AI:** Hinglish has no standard spelling. AI review must keep the writer's language and script, must not translate or convert between Devanagari and Latin, and must not mark Hinglish words as English mistakes. The story language can be set to Auto, English, Hindi or Hinglish.
+- **Typing and display:** composition from Hindi keyboards must not be interrupted by autosave or shortcuts. Fonts fall back to Devanagari fonts on both systems. Word counts and reading time are checked on Hindi text.
+- No right-to-left support is needed.
+
+### 2.8 AI endpoint differences
+"OpenAI-compatible" services differ. The app uses only the chat completions call, does not depend on optional features such as strict JSON output, checks every answer, and has a **Test connection** button. Quality in Hindi depends on the model the publisher picks. Story text is sent to that endpoint only when the user presses an AI button.
+
 ## 3. Architecture
 
 ```
@@ -88,7 +99,7 @@ internal/store/        SQLite, migrations, queries
 internal/secrets/      encryption and OS keychain
 internal/wp/           WordPress client, discovery, connection checker
 internal/sync/         outbox, pull, conflicts, scheduler
-internal/ai/           provider interface, Claude implementation
+internal/ai/           OpenAI-compatible client, review and rewrite logic
 internal/desktop/      single instance, open browser, hidden folder, autostart
 web/src/editor/        Tiptap editor and WordPress block converter
 web/src/pages/         dashboard, posts, review, media, site health, settings
@@ -110,7 +121,7 @@ test/e2e/              Docker WordPress and browser tests
 | `outbox` | queued actions, order, attempts, next retry, last error |
 | `review_notes` | approval feedback |
 | `site_snapshots` | versions, updates, users, counts, for offline viewing and charts |
-| `ai_runs` | action, model, tokens, estimated cost |
+| `ai_runs` | action, model, tokens when the endpoint reports them |
 | `settings`, `activity_log`, `posts_fts` | preferences, audit trail, offline search |
 
 ### Sync rules
@@ -139,7 +150,7 @@ test/e2e/              Docker WordPress and browser tests
 - **Dashboard:** total, draft, pending, scheduled and published counts; posts per day, per author and per category (Chart.js).
 - **Site health:** core, theme and plugin counts, versions and available updates; logged-in users.
 
-AI needs a connection. Offline, the browser's own spellcheck still works.
+AI needs an endpoint the computer can reach; a local model also works offline. Otherwise the browser's own spellcheck still works.
 
 ### Suggested additions, in priority order
 1. **Pre-publish checklist:** featured image, alt text, category, headline length, broken links. Cheap, and prevents the most common newsroom mistakes.
@@ -148,7 +159,7 @@ AI needs a connection. Offline, the browser's own spellcheck still works.
 4. **Breaking news mode:** headline and two lines, published in seconds, expanded later.
 5. **House style rules:** preferred spellings and banned words, used by AI review and the checklist.
 6. **Corrections log:** dated correction notes on published stories.
-7. **AI helpers:** SEO title and description, tags, alt text, social captions, translation.
+7. **AI helpers:** SEO title and description, tags, alt text, social captions, translation between English and Hindi.
 8. **Publish to several sites** from one story.
 9. **Page-view statistics** from Jetpack or Google Analytics. WordPress core does not count views.
 
@@ -184,7 +195,7 @@ Git repository, project skeleton, OpenAPI contract, database schema, fixtures, D
 ### Milestone 3: AI, approval, site data (4 agents)
 | Package | Agent builds | Done when |
 |---|---|---|
-| H. AI | review, rewrite, streaming, usage tracking, key storage | suggestions apply at the right place; refusals, timeouts and no-key states handled |
+| H. AI | endpoint settings and test button, review, rewrite, streaming, usage tracking | suggestions apply at the right place in English, Hindi and Hinglish samples; malformed answers, timeouts and not-configured state handled; tested against at least two different endpoints |
 | I. Companion plugin | status, updates, sessions, SEO, edit lock, writer role | permission checks tested per role; passes WordPress Plugin Check |
 | J. Approval | capability logic, review queue, comparison, notes | tested as writer, editor, admin and a custom role |
 | K. Dashboard and site health | charts, versions, updates, logged-in users | correct with and without the plugin, and offline |
@@ -211,17 +222,15 @@ macOS app in a DMG, Windows installer and portable EXE, signing and notarisation
 | AI changes facts or quotes | Comparison view, explicit accept, prompts that protect names, numbers and quotes |
 | Windows behaviour differs | Needs a real Windows machine or VM by milestone 1; this Mac can build for Windows but not test it |
 
-## 7. Answers needed
+## 7. Decisions from the client side
 
-Defaults apply unless you say otherwise. Only the first two affect milestone 1.
-
-| # | Question | Default |
+| # | Question | Answer (2026-12-10) |
 |---|---|---|
-| 1 | Is Application Password sign-in acceptable instead of storing the account password? | Yes |
-| 2 | Can clients install a small companion plugin? | Yes, optional |
-| 3 | Which languages do they publish in? Affects fonts, AI prompts, word count and right-to-left support. | English, full Unicode |
-| 4 | Who pays for AI? | Each user or publisher enters their own API key |
-| 5 | Do you have an Apple Developer account and a Windows signing certificate? | Needed only at milestone 5 |
+| 1 | Application Password sign-in | Accepted |
+| 2 | Companion plugin | Accepted; we write any required plugin ourselves |
+| 3 | Languages | English, Hindi in Unicode, and Hinglish |
+| 4 | AI | Optional. Each publisher enters their own OpenAI-compatible endpoint and key |
+| 5 | Apple Developer account and Windows signing certificate | Open; needed at milestone 5 |
 
 ## 8. Evidence
 

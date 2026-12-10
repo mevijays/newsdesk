@@ -134,7 +134,7 @@ paths:
     get:
       responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } } }
     patch:
-      description: Any subset of Settings except `aiKeySet` and `activeProfileId`.
+      description: Any subset of Settings except `aiKeySet` and `activeProfileId`. `aiBaseUrl` is "" or an http(s) URL without credentials, query or fragment; plain http only for loopback and private network hosts. The AI key gets its own route in milestone 3.
       responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } } }
   /api/app/quit:
     post:

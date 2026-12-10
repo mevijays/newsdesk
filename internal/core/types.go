@@ -218,8 +218,9 @@ type Settings struct {
 	CheckWordPressOrg   bool   `json:"checkWordPressOrg"` // opt-in, see plan 2.2
 	StartAtLogin        bool   `json:"startAtLogin"`
 	ActiveProfileID     string `json:"activeProfileId"`
-	AIModel             string `json:"aiModel"`
-	AIKeySet            bool   `json:"aiKeySet"` // read-only
+	AIBaseURL           string `json:"aiBaseUrl"` // OpenAI-compatible root such as https://host/v1; "" turns AI off
+	AIModel             string `json:"aiModel"`   // model name the endpoint expects
+	AIKeySet            bool   `json:"aiKeySet"`  // read-only
 	AutosaveHistoryDays int    `json:"autosaveHistoryDays"`
 }
 
@@ -228,7 +229,6 @@ func DefaultSettings() Settings {
 	return Settings{
 		Theme:               "system",
 		MissedSchedule:      "ask",
-		AIModel:             "claude-opus-5-5",
 		AutosaveHistoryDays: 30,
 	}
 }
