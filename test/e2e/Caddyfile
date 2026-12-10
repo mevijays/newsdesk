@@ -1,0 +1,12 @@
+{
+	auto_https disable_redirects
+	skip_install_trust
+}
+https://localhost:8472 {
+	tls internal
+	reverse_proxy wp72:80
+}
+https://localhost:8468 {
+	tls internal
+	reverse_proxy wp68:80
+}

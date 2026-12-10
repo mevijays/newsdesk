@@ -1,0 +1,177 @@
+openapi: 3.1.0
+info:
+  title: NewsDesk local API
+  version: 1.0.0
+  description: |
+    Served on http://127.0.0.1:{port} for the bundled web UI only.
+
+    Rules for every /api route:
+    - Requires the `newsdesk_session` cookie (HttpOnly, SameSite=Strict, Path=/). Missing or wrong: 401 `session_required`.
+    - `Host` must be exactly `127.0.0.1:{port}`; otherwise 403 `bad_host`. `localhost` is redirected for page loads, refused for /api.
+    - If `Origin` is sent it must be `http://127.0.0.1:{port}`; otherwise 403 `bad_origin`.
+    - Methods other than GET need the header `X-NewsDesk: 1`; otherwise 403 `bad_origin`.
+    - Request bodies are JSON, at most 1 MiB, unknown fields rejected.
+    - Errors use the Error schema. Times are RFC 3339 UTC. Field names match internal/core/types.go.
+    - Secrets are accepted but never returned.
+
+    Outside /api:
+    - `GET /launch?t=TOKEN` swaps a single-use, 60-second launch token for the session cookie and redirects to `/`.
+    - `GET /connect/callback/{state}` receives the WordPress redirect, see below.
+    - `/control/*` is for the launcher, authorised by `Authorization: Bearer <control secret>` from run.json:
+      `GET /control/ping`, `POST /control/launch-token`, `POST /control/quit`.
+    - Anything else serves the embedded UI, falling back to index.html.
+paths:
+  /connect/callback/{state}:
+    get:
+      summary: WordPress redirects here after approval
+      description: |
+        Arrives as a cross-site navigation, so the Strict session cookie is absent. The random single-use `state` is the authority.
+        WordPress adds `site_url`, `user_login`, `password`, or `success=false`. The handler verifies that site_url belongs to the
+        pending site, verifies the credentials, stores the profile, and returns a small HTML page with `Referrer-Policy: no-referrer`
+        and `Cache-Control: no-store`. That page replaces its own history entry so the password does not stay in the address bar, then opens `/`.
+      parameters:
+        - { name: state, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: HTML page } }
+  /api/bootstrap:
+    get:
+      summary: Everything the UI needs to start
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, profiles, settings]
+                properties:
+                  version: { type: string }
+                  profiles: { type: array, items: { $ref: "#/components/schemas/Profile" } }
+                  settings: { $ref: "#/components/schemas/Settings" }
+  /api/profiles:
+    get:
+      summary: List profiles, most recently used first
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { items: { type: array, items: { $ref: "#/components/schemas/Profile" } } }
+  /api/profiles/check:
+    post:
+      summary: Probe a site before connecting
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [url], properties: { url: { type: string } } }
+      responses:
+        "200": { description: Also used when the site has problems; read `issues`, content: { application/json: { schema: { $ref: "#/components/schemas/SiteCheck" } } } }
+  /api/profiles/connect:
+    post:
+      summary: Start connecting. Also used to reconnect an existing profile.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string }
+                label: { type: string, description: Defaults to the site name }
+                color: { type: string }
+                profileId: { type: string, description: Set to reconnect this profile }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Connection" } } } }
+        "422": { description: The site has a blocking issue, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/profiles/connect/{id}:
+    get:
+      summary: Poll a connection. Expires 15 minutes after start.
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Connection" } } } }
+    delete:
+      summary: Cancel
+      responses: { "204": { description: Cancelled } }
+  /api/profiles/connect/{id}/manual:
+    post:
+      summary: Finish with a pasted application password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, appPassword]
+              properties:
+                username: { type: string }
+                appPassword: { type: string, description: Spaces are ignored }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Connection" } } } }
+        "422": { description: Credentials refused; the connection stays pending, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/profiles/{id}:
+    patch:
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { label: { type: string }, color: { type: string } } }
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Profile" } } } } }
+    delete:
+      summary: Remove the profile and its local content
+      description: Also tries to revoke the application password on the site. Failing to reach the site does not stop the removal.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: object, properties: { revoked: { type: boolean } } }
+  /api/profiles/{id}/activate:
+    post:
+      summary: Make this the active profile. Works offline.
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Profile" } } } } }
+  /api/profiles/{id}/refresh:
+    post:
+      summary: Re-read account, capabilities and site details
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Profile" } } } }
+        "503": { description: Code `offline`; the stored profile is unchanged, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/settings:
+    get:
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } } }
+    patch:
+      description: Any subset of Settings except `aiKeySet` and `activeProfileId`.
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } } }
+  /api/app/quit:
+    post:
+      summary: Stop the background service
+      responses: { "202": { description: Stopping } }
+components:
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, description: "session_required, bad_host, bad_origin, invalid, not_found, stale, offline, internal, or an Issue code" }
+            message: { type: string }
+            issue: { $ref: "#/components/schemas/Issue" }
+    Connection:
+      type: object
+      required: [id, state, mode, authorizeUrl]
+      properties:
+        id: { type: string, description: Not the callback state }
+        state: { type: string, enum: [pending, complete, rejected, failed, expired] }
+        mode: { type: string, enum: [auto, manual], description: "auto: WordPress returns the password by redirect. Manual paste works in both modes." }
+        authorizeUrl: { type: string }
+        check: { $ref: "#/components/schemas/SiteCheck" }
+        profile: { $ref: "#/components/schemas/Profile", description: Set when complete }
+        issue: { $ref: "#/components/schemas/Issue", description: Set when failed }
+    Issue:
+      type: object
+      properties:
+        code: { type: string }
+        severity: { type: string, enum: [error, warning] }
+        title: { type: string }
+        detail: { type: string }
+        fix: { type: string }
+    SiteCheck: { type: object, description: core.SiteCheck }
+    Profile: { type: object, description: core.Profile }
+    Settings: { type: object, description: core.Settings }

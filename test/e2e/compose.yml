@@ -1,0 +1,77 @@
+# Throwaway WordPress sites for integration tests. Never use for real content.
+#   http://localhost:8172   WordPress 7.2, "local" environment
+#   http://localhost:8168   WordPress 6.8, "local" environment
+#   https://localhost:8472  the 7.2 site behaving like production (private CA)
+#   https://localhost:8468  the 6.8 site behaving like production (private CA)
+name: newsdesk-e2e
+x-wp-env: &wpenv
+  WORDPRESS_DB_HOST: db
+  WORDPRESS_DB_USER: root
+  WORDPRESS_DB_PASSWORD: root
+  WORDPRESS_CONFIG_EXTRA: |
+    $$nd_https = ( $$_SERVER['HTTPS'] ?? '' ) === 'on';
+    if ( isset( $$_SERVER['HTTP_HOST'] ) ) {
+      $$nd_base = ( $$nd_https ? 'https://' : 'http://' ) . $$_SERVER['HTTP_HOST'];
+      define( 'WP_HOME', $$nd_base );
+      define( 'WP_SITEURL', $$nd_base );
+    }
+    define( 'WP_ENVIRONMENT_TYPE', $$nd_https ? 'production' : 'local' );
+    define( 'AUTOMATIC_UPDATER_DISABLED', true );
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+    volumes:
+      - db:/var/lib/mysql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      retries: 40
+  wp72:
+    image: wordpress:7.2-php8.3-apache
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      <<: *wpenv
+      WORDPRESS_DB_NAME: wp72
+    ports: ["127.0.0.1:8172:80"]
+    volumes:
+      - wp72:/var/www/html
+      - ../../companion:/opt/newsdesk-companion:ro
+  wp68:
+    image: wordpress:6.8-php8.3-apache
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      <<: *wpenv
+      WORDPRESS_DB_NAME: wp68
+    ports: ["127.0.0.1:8168:80"]
+    volumes:
+      - wp68:/var/www/html
+      - ../../companion:/opt/newsdesk-companion:ro
+  tls:
+    image: caddy:2-alpine
+    depends_on: [wp72, wp68]
+    ports: ["127.0.0.1:8472:8472", "127.0.0.1:8468:8468"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+  cli72:
+    image: wordpress:cli
+    profiles: [tools]
+    user: "33:33"
+    environment:
+      <<: *wpenv
+      WORDPRESS_DB_NAME: wp72
+      HOME: /tmp
+    volumes: [wp72:/var/www/html]
+  cli68:
+    image: wordpress:cli
+    profiles: [tools]
+    user: "33:33"
+    environment:
+      <<: *wpenv
+      WORDPRESS_DB_NAME: wp68
+      HOME: /tmp
+    volumes: [wp68:/var/www/html]
+volumes: { db: {}, wp72: {}, wp68: {}, caddy: {} }

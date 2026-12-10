@@ -1,0 +1,34 @@
+VERSION ?= 0.1.0-dev
+LDFLAGS := -s -w -X newsdesk/internal/core.Version=$(VERSION)
+TARGETS := darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
+
+.PHONY: web build build-all test check wp-up wp-seed wp-down dev-web
+
+web:
+	cd web && npm ci && npm run build
+
+build:
+	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/newsdesk ./cmd/newsdesk
+
+build-all:
+	@for t in $(TARGETS); do \
+	  os=$${t%/*}; arch=$${t#*/}; ext=; extra=; \
+	  if [ $$os = windows ]; then ext=.exe; extra="-H windowsgui"; fi; \
+	  CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS) $$extra" -o bin/newsdesk-$$os-$$arch$$ext ./cmd/newsdesk || exit 1; \
+	  echo "built $$t"; \
+	done
+
+test:
+	go test ./...
+
+check:
+	./scripts/check.sh
+
+wp-up:
+	docker compose -f test/e2e/compose.yml up -d
+wp-seed:
+	./test/e2e/seed.sh
+wp-down:
+	docker compose -f test/e2e/compose.yml down
+dev-web:
+	cd web && npm run dev

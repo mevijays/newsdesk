@@ -1,0 +1,10 @@
+/bin/
+/web/node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+/test/e2e/.state/
+.DS_Store
+*.log
+*.db
+*.db-wal
+*.db-shm
