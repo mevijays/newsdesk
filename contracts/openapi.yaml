@@ -18,7 +18,7 @@ info:
     - `GET /launch?t=TOKEN` swaps a single-use, 60-second launch token for the session cookie and redirects to `/`.
     - `GET /connect/callback/{state}` receives the WordPress redirect, see below.
     - `/control/*` is for the launcher, authorised by `Authorization: Bearer <control secret>` from run.json:
-      `GET /control/ping`, `POST /control/launch-token`, `POST /control/quit`.
+      `GET /control/ping` (version, pid), `POST /control/launch-token` (token), `POST /control/quit`.
     - Anything else serves the embedded UI, falling back to index.html.
 paths:
   /connect/callback/{state}:
@@ -27,12 +27,12 @@ paths:
       description: |
         Arrives as a cross-site navigation, so the Strict session cookie is absent. The random single-use `state` is the authority.
         WordPress adds `site_url`, `user_login`, `password`, or `success=false`. The handler verifies that site_url belongs to the
-        pending site, verifies the credentials, stores the profile, and returns a small HTML page with `Referrer-Policy: no-referrer`
-        and `Cache-Control: no-store`. That page replaces its own history entry so the password does not stay in the address bar, tells the user to return to
-        their NewsDesk tab (which is polling and shows the result), and offers a plain link to `/` in case that tab was closed. It does not redirect.
+        pending site, verifies the credentials and stores the profile. It then answers 303 to `/connect/done/{id}`, so no page is ever shown
+        at the address that holds the password. Responses carry `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+        The done page shows the outcome, asks the user to return to their NewsDesk tab (which is polling), and links to `/` in case that tab was closed.
       parameters:
         - { name: state, in: path, required: true, schema: { type: string } }
-      responses: { "200": { description: HTML page } }
+      responses: { "303": { description: "To /connect/done/{id}, a small HTML page that needs no session" } }
   /api/bootstrap:
     get:
       summary: Everything the UI needs to start

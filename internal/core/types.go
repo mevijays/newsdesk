@@ -69,6 +69,8 @@ const (
 	IssueNoUpload           = "no_upload_capability"
 	IssueNoWrite            = "no_edit_capability"
 	IssueOldWordPress       = "wordpress_too_old"
+	IssueDifferentUser      = "different_user"
+	IssueDifferentSite      = "different_site"
 )
 
 // SiteCheck is the result of probing a URL before connecting.
