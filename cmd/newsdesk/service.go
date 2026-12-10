@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -24,6 +25,9 @@ import (
 const (
 	preferredPort = 47615 // fixed, so that the browser keeps per-address data such as zoom
 	maxLogSize    = 1 << 20
+	// How long sending may take to stop. Sent work is never repeated
+	// automatically, so cutting it short is safe, just slower next time.
+	workStopTimeout = 15 * time.Second
 )
 
 // serve runs the background service until it is asked to quit. It returns nil at
@@ -57,7 +61,7 @@ func serve(dir string) (err error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	b, err := openBackend(ctx, dir)
+	b, err := openBackend(ctx, dir, log)
 	if err != nil {
 		return fmt.Errorf("NewsDesk could not open its database.\n\n%w", err)
 	}
@@ -66,6 +70,17 @@ func serve(dir string) (err error) {
 			log.Error("close database", "err", err)
 		}
 	}()
+	// Background work stops before the database closes.
+	work, stopWork := context.WithCancel(context.Background())
+	var running sync.WaitGroup
+	defer waitFor(&running, workStopTimeout, log)
+	defer stopWork()
+	running.Go(func() { b.run(work) })
+	running.Go(func() {
+		if err := b.media.RemoveOrphans(work, b.store); err != nil && work.Err() == nil {
+			log.Warn("orphan picture files not removed", "err", err)
+		}
+	})
 
 	ln, err := listen(preferredPort)
 	if err != nil {
@@ -77,7 +92,7 @@ func serve(dir string) (err error) {
 	refreshLoginItem(ctx, b.store, log)
 	srv := &http.Server{
 		Handler: api.New(api.Deps{
-			Store: b.store, Secrets: b.secrets, WordPress: b.wordpress, SecretLost: b.secretLost, UI: web.Files(),
+			Store: b.store, Secrets: b.secrets, WordPress: b.wordpress, Sync: b.sync, Media: b.media, SecretLost: b.secretLost, UI: web.Files(),
 			Version: core.Version, Port: info.Port, ControlSecret: info.Secret,
 			Quit: stop, SetStartAtLogin: setStartAtLogin, Log: log,
 		}),
@@ -148,5 +163,15 @@ func refreshLoginItem(ctx context.Context, store core.Store, log *slog.Logger) {
 	}
 	if err != nil {
 		log.Warn("login item not updated", "err", err)
+	}
+}
+
+func waitFor(wg *sync.WaitGroup, limit time.Duration, log *slog.Logger) {
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(limit):
+		log.Error("background work did not stop in time; closing the database anyway")
 	}
 }

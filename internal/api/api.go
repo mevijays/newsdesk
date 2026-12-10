@@ -5,11 +5,13 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -23,11 +25,13 @@ import (
 	"time"
 
 	"newsdesk/internal/core"
+	"newsdesk/internal/media"
 )
 
 const (
 	sessionCookie = "newsdesk_session"
 	maxBody       = 1 << 20
+	maxStory      = 8 << 20
 )
 
 // Deps is what the API needs. Fields marked optional may be left out.
@@ -35,6 +39,8 @@ type Deps struct {
 	Store     core.Store
 	Secrets   core.Secrets
 	WordPress core.WordPress
+	Sync      core.Syncer
+	Media     *media.Library
 	UI        fs.FS // rooted at index.html
 
 	Version       string
@@ -57,6 +63,14 @@ type server struct {
 	session string // one value per run of the service
 	quit    sync.Once
 
+	// stories are held for reading by every API change of a story and for writing
+	// by its removal, so that a restore or submit cannot slip in between. Sharded by ID.
+	stories [64]sync.RWMutex
+	seed    maphash.Seed
+	// pictures orders checks that a picture exists with its removal.
+	pictures sync.Mutex
+	history  history
+
 	// data serialises read-modify-write on profiles, their secrets and settings.
 	// It is never held during network calls. Lock it before mu.
 	data sync.Mutex
@@ -69,8 +83,8 @@ type server struct {
 
 // New returns the handler for the whole local server.
 func New(d Deps) http.Handler {
-	if d.ControlSecret == "" {
-		panic("api: ControlSecret is empty")
+	if d.ControlSecret == "" || d.Sync == nil || d.Media == nil {
+		panic("api: ControlSecret, Sync or Media is missing")
 	}
 	if d.Log == nil {
 		d.Log = slog.New(slog.DiscardHandler)
@@ -87,10 +101,42 @@ func New(d Deps) http.Handler {
 		launches:    map[string]time.Time{},
 		connections: map[string]*connection{},
 		callbacks:   map[string]*connection{},
+		seed:        maphash.MakeSeed(),
+		history:     history{recent: map[string]time.Time{}},
 	}
 
-	mux := http.NewServeMux()
-	// The guard is part of each registration, so no path trick can reach a handler without it.
+	// Two muxes, because "GET /api/profiles/connect/{id}" and "GET /api/profiles/{id}/posts"
+	// overlap and the standard mux refuses such pairs.
+	mux, connect := http.NewServeMux(), http.NewServeMux()
+	for pattern, h := range s.handlers() {
+		if strings.Contains(pattern, " /api/profiles/connect/") || pattern == "/api/profiles/connect/" {
+			connect.HandleFunc(pattern, h)
+		} else {
+			mux.HandleFunc(pattern, h)
+		}
+	}
+	return s.outer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/profiles/connect/") {
+			connect.ServeHTTP(w, r)
+		} else {
+			mux.ServeHTTP(w, r)
+		}
+	}))
+}
+
+type apiRoute struct {
+	h     handler
+	limit int64 // of the body
+}
+
+// apiRoutes lists every /api route. Each gets the guard with its registration, so
+// no path trick can reach a handler without it.
+func (s *server) apiRoutes() map[string]apiRoute {
+	routes := map[string]apiRoute{
+		"POST /api/profiles/{id}/posts": {s.createPost, maxStory},
+		"PATCH /api/posts/{id}":         {s.patchPost, maxStory},
+		"POST /api/profiles/{id}/media": {s.addMedia, media.MaxUpload + 1},
+	}
 	for pattern, h := range map[string]handler{
 		"GET /api/bootstrap":                     s.bootstrap,
 		"GET /api/profiles":                      s.listProfiles,
@@ -99,16 +145,64 @@ func New(d Deps) http.Handler {
 		"GET /api/profiles/connect/{id}":         s.getConnection,
 		"DELETE /api/profiles/connect/{id}":      s.cancelConnection,
 		"POST /api/profiles/connect/{id}/manual": s.manualConnection,
+		"/api/profiles/connect/":                 noRoute,
 		"PATCH /api/profiles/{id}":               s.patchProfile,
 		"DELETE /api/profiles/{id}":              s.deleteProfile,
 		"POST /api/profiles/{id}/activate":       s.activateProfile,
 		"POST /api/profiles/{id}/refresh":        s.refreshProfile,
-		"GET /api/settings":                      s.getSettings,
-		"PATCH /api/settings":                    s.patchSettings,
-		"POST /api/app/quit":                     s.quitApp,
-		"/api/":                                  noRoute,
+
+		"GET /api/profiles/{id}/posts":           s.listPosts,
+		"GET /api/profiles/{id}/posts/counts":    s.countPosts,
+		"GET /api/posts/{id}":                    s.getPost,
+		"DELETE /api/posts/{id}":                 s.deletePost,
+		"POST /api/posts/{id}/submit":            s.submitPost,
+		"POST /api/posts/{id}/cancel":            s.cancelPost,
+		"POST /api/posts/{id}/retry":             s.retryPost,
+		"POST /api/posts/{id}/trash":             s.trashPost,
+		"POST /api/posts/{id}/restore":           s.restorePost,
+		"POST /api/posts/{id}/duplicate":         s.duplicatePost,
+		"GET /api/posts/{id}/conflict":           s.getConflict,
+		"POST /api/posts/{id}/conflict":          s.resolveConflict,
+		"GET /api/posts/{id}/versions":           s.listVersions,
+		"GET /api/posts/{id}/versions/{version}": s.getVersion,
+		"GET /api/profiles/{id}/terms":           s.listTerms,
+
+		"GET /api/profiles/{id}/sync":                      s.syncStatus,
+		"POST /api/profiles/{id}/sync":                     s.syncNow,
+		"GET /api/profiles/{id}/outbox":                    s.listOutbox,
+		"GET /api/profiles/{id}/site-posts":                s.searchSitePosts,
+		"POST /api/profiles/{id}/site-posts/{wpId}/import": s.importSitePost,
+
+		"GET /api/profiles/{id}/media":                     s.listMedia,
+		"GET /api/media/{id}":                              s.getMedia,
+		"PATCH /api/media/{id}":                            s.patchMedia,
+		"DELETE /api/media/{id}":                           s.deleteMedia,
+		"GET /api/media/{id}/file":                         s.mediaFile,
+		"POST /api/media/{id}/edit":                        s.editMedia,
+		"GET /api/profiles/{id}/site-media":                s.searchSiteMedia,
+		"POST /api/profiles/{id}/site-media/{wpId}/import": s.importSiteMedia,
+		"GET /api/profiles/{id}/image":                     s.siteImage,
+
+		"GET /api/settings":   s.getSettings,
+		"PATCH /api/settings": s.patchSettings,
+		"POST /api/app/quit":  s.quitApp,
+		"/api/":               noRoute,
 	} {
-		mux.HandleFunc(pattern, s.json(s.guardAPI, h))
+		routes[pattern] = apiRoute{h, maxBody}
+	}
+	return routes
+}
+
+// handlers returns every route of the server.
+func (s *server) handlers() map[string]http.HandlerFunc {
+	out := map[string]http.HandlerFunc{
+		"GET /launch":                   s.launch,
+		"GET /connect/callback/{state}": s.callback,
+		"GET /connect/done/{id}":        s.connectDone,
+		"/":                             s.ui,
+	}
+	for pattern, r := range s.apiRoutes() {
+		out[pattern] = s.json(s.guardAPI, r.limit, r.h)
 	}
 	for pattern, h := range map[string]handler{
 		"GET /control/ping":          s.ping,
@@ -116,13 +210,9 @@ func New(d Deps) http.Handler {
 		"POST /control/quit":         s.quitApp,
 		"/control/":                  noRoute,
 	} {
-		mux.HandleFunc(pattern, s.json(s.guardControl, h))
+		out[pattern] = s.json(s.guardControl, maxBody, h)
 	}
-	mux.HandleFunc("GET /launch", s.launch)
-	mux.HandleFunc("GET /connect/callback/{state}", s.callback)
-	mux.HandleFunc("GET /connect/done/{id}", s.connectDone)
-	mux.HandleFunc("/", s.ui)
-	return s.outer(mux)
+	return out
 }
 
 // outer applies to every request: logging, panics, security headers, Host.
@@ -147,7 +237,7 @@ func (s *server) outer(next http.Handler) http.Handler {
 				writeError(rec, errInternal)
 			}
 			// The route pattern, not the URL: paths and queries carry tokens and passwords.
-			if r.Method != http.MethodGet || rec.status >= 400 {
+			if (r.Method != http.MethodGet && r.Pattern != "PATCH /api/posts/{id}") || rec.status >= 400 { // typing saves every second
 				s.Log.Info("request", "method", logMethod(r.Method), "route", r.Pattern, "status", rec.status, "ms", s.Now().Sub(start).Milliseconds())
 			}
 		}()
@@ -248,14 +338,14 @@ func equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []by
 // handler returns an error to send, or writes its own response.
 type handler func(w http.ResponseWriter, r *http.Request) error
 
-func (s *server) json(guard func(*http.Request) error, h handler) http.HandlerFunc {
+func (s *server) json(guard func(*http.Request) error, limit int64, h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		err := guard(r)
 		if err == nil {
 			err = h(w, r)
 		}
-		if err == nil {
+		if err == nil || errors.Is(err, context.Canceled) && r.Context().Err() != nil { // the page went away
 			return
 		}
 		e := toAPIError(err)
@@ -304,6 +394,10 @@ func toAPIError(err error) *apiError {
 		return &apiError{http.StatusNotFound, "not_found", "This item no longer exists.", nil}
 	case errors.Is(err, core.ErrStale):
 		return &apiError{http.StatusConflict, "stale", "This was changed somewhere else. Reload and try again.", nil}
+	case errors.Is(err, core.ErrBusy):
+		return &apiError{http.StatusConflict, "busy", "This story is being sent to the site right now. Try again in a moment.", nil}
+	case errors.Is(err, core.ErrInUse):
+		return &apiError{http.StatusConflict, "in_use", "A story still uses this picture. Remove it from the story first.", nil}
 	}
 	return errInternal
 }

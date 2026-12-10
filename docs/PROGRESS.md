@@ -15,7 +15,7 @@ A package is **done** only after the lead has run its checks. Plan: [IMPLEMENTAT
 | E. Editor and block converter | agent E | in progress | | |
 | F. Sync and scheduler | agent F | in progress | | |
 | G. Story screens and media | agent G | in progress | | |
-| N. Local API and image files | agent N | in progress | | |
+| N. Local API and image files | agent N | done | Every contract route against the real store; a test compares registered routes with openapi.yaml and another fails on any unguarded route. Race tests pass (lead rerun). PATCH of a 50 kB story p95 3.9 ms; 24 MP JPEG upload 0.45 s, about 100 MB peak. Pictures: EXIF orientation, location data removed, P3 kept, bombs refused before decoding. Site pictures only from public addresses or the site's own host. Lead read remote fetching, guards, saving and history. | Sync engine still a stand-in in cmd/newsdesk/syncer_standin.go |
 | H to K (milestone 3) | | not started | | |
 | L, M (milestone 4) | | not started | | |
 | Release (milestone 5) | | not started | | |
@@ -40,6 +40,9 @@ syncer.New(syncer.Deps{Store, Secrets, WordPress, Files core.MediaFiles, Log, No
 For milestone 2 (package F unless noted):
 - `Store.PatchProfile` now exists; the API must use it for every change to an existing profile (package N).
 - The sync engine must call `PruneOutbox` and `PruneAutosaves`.
+- `Store.DeletePost` has no condition: the API checks trash state under a per-story lock, but the engine could change the story in between. Add a conditional delete.
+- `Store.DeleteMedia` ignores queued outbox work (the API checks it) and `ListPostVersions` has no limit.
+- Site pictures from other hosts ignore the HTTP proxy setting; AVIF from sites is refused; a slow site can hold browser connections for about 15 s.
 - `ClaimOutbox` does not increase `Attempts`; the sync engine must.
 - Image files stay on disk when media or a profile is deleted, and a deleted image can still be a post's featured image (package G).
 - `aiBaseUrl` can change while the stored AI key stays, which would send the key to a new host. Tie the key to its host (package H).

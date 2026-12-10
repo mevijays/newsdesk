@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"newsdesk/internal/core"
+	"newsdesk/internal/media"
 )
 
 const testSecret = "control-secret"
@@ -68,6 +70,23 @@ func (f *fakeStore) SaveProfile(_ context.Context, p core.Profile) error {
 		f.profiles[p.ID] = p
 	}
 	return f.saveErr
+}
+
+func (f *fakeStore) PatchProfile(_ context.Context, id string, change func(*core.Profile) error) (core.Profile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.profiles[id]
+	if !ok {
+		return p, core.ErrNotFound
+	}
+	if err := change(&p); err != nil {
+		return core.Profile{}, err
+	}
+	if f.saveErr != nil {
+		return core.Profile{}, f.saveErr
+	}
+	f.profiles[id] = p
+	return p, nil
 }
 
 func (f *fakeStore) DeleteProfile(_ context.Context, id string) error {
@@ -203,6 +222,10 @@ func (f *fakeWP) RevokeSelf(ctx context.Context, c core.Credentials) error {
 type env struct {
 	t       *testing.T
 	h       http.Handler
+	db      core.Store // the real store in story tests
+	sync    *fakeSync
+	media   *media.Library
+	dir     string
 	store   *fakeStore
 	secrets *fakeSecrets
 	wp      *fakeWP
@@ -219,8 +242,13 @@ const (
 	testOrigin = "http://" + testHost
 )
 
-// newEnv returns a server with one open session.
+// newEnv returns a server with a fake store and one open session.
 func newEnv(t *testing.T) *env {
+	return newEnvWith(t, nil)
+}
+
+// newEnvWith uses db as the store when it is not nil.
+func newEnvWith(t *testing.T, db core.Store) *env {
 	secrets := &fakeSecrets{m: map[string]string{}}
 	e := &env{t: t, secrets: secrets, log: &bytes.Buffer{}, now: time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC),
 		store: &fakeStore{profiles: map[string]core.Profile{}, settings: core.DefaultSettings(), secrets: secrets},
@@ -234,8 +262,19 @@ func newEnv(t *testing.T) *env {
 			},
 		},
 	}
+	e.dir = t.TempDir()
+	t.Setenv("NEWSDESK_HOME", e.dir) // nothing here may touch the real data folder
+	var err error
+	if e.media, err = media.Open(filepath.Join(e.dir, "media"), nil); err != nil {
+		t.Fatal(err)
+	}
+	e.db = db
+	if db == nil {
+		db = e.store
+	}
+	e.sync = &fakeSync{store: db, changed: map[string]int{}}
 	e.h = New(Deps{
-		Store: e.store, Secrets: secrets, WordPress: e.wp, Version: "1.2.3", Port: 47615, ControlSecret: testSecret,
+		Store: db, Secrets: secrets, WordPress: e.wp, Sync: e.sync, Media: e.media, Version: "1.2.3", Port: 47615, ControlSecret: testSecret,
 		UI: fstest.MapFS{
 			"index.html":       {Data: []byte("<!doctype html>UI")},
 			"assets/app-1.js":  {Data: []byte("let a")},

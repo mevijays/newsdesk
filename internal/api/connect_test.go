@@ -3,6 +3,7 @@ package api
 import (
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -239,6 +240,9 @@ func TestConnectManual(t *testing.T) {
 	if c.State != complete || c.Profile.Label != "My site" || e.secrets.m[core.ProfileSecret(c.Profile.ID)] != "bobpass" {
 		t.Fatalf("%+v", c)
 	}
+	if !reflect.DeepEqual(e.sync.syncNow, []string{c.Profile.ID}) {
+		t.Fatalf("no first sync: %v", e.sync.syncNow)
+	}
 	if len(c.Check.Issues) != 1 || c.Check.Issues[0].Code != core.IssueNoUpload || c.Check.Issues[0].Severity != "warning" {
 		t.Fatalf("bob cannot upload: %+v", c.Check.Issues)
 	}
@@ -328,6 +332,9 @@ func TestReconnect(t *testing.T) {
 	p := e.store.profiles["p1"]
 	if c.State != complete || c.Profile.ID != "p1" || p.Status != core.ProfileConnected || p.Label != "Mine" || p.Color != "red" || !p.CreatedAt.Equal(old.CreatedAt) {
 		t.Fatalf("%+v", p)
+	}
+	if !reflect.DeepEqual(e.sync.syncNow, []string{"p1"}) {
+		t.Fatalf("no sync after reconnect: %v", e.sync.syncNow)
 	}
 	if len(e.store.profiles) != 1 || e.secrets.m["profile:p1"] != "newpass" || len(e.wp.revoked) != 1 || e.wp.revoked[0] != "goodpass" {
 		t.Fatalf("%v %v", e.secrets.m, e.wp.revoked)

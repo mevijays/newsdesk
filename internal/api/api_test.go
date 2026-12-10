@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,12 +14,39 @@ import (
 	"newsdesk/internal/core"
 )
 
-// Every /api route of the contract.
-var apiRoutes = []string{
-	"GET /api/bootstrap", "GET /api/profiles", "POST /api/profiles/check", "POST /api/profiles/connect",
-	"GET /api/profiles/connect/x", "DELETE /api/profiles/connect/x", "POST /api/profiles/connect/x/manual",
-	"PATCH /api/profiles/x", "DELETE /api/profiles/x", "POST /api/profiles/x/activate", "POST /api/profiles/x/refresh",
-	"GET /api/settings", "PATCH /api/settings", "POST /api/app/quit", "GET /api/unknown",
+// apiRoutes are all registered /api routes, with "x" for every wildcard, so that
+// a route added without the guard fails TestEveryRouteIsGuarded.
+var apiRoutes = func() []string {
+	var out []string
+	for pattern := range (&server{}).apiRoutes() {
+		method, path, ok := strings.Cut(pattern, " ")
+		if !ok {
+			method, path = "GET", pattern+"unknown"
+		}
+		out = append(out, method+" "+wildcard.ReplaceAllString(path, "x"))
+	}
+	slices.Sort(out)
+	return out
+}()
+
+var wildcard = regexp.MustCompile(`\{[^}]+\}`)
+
+// Routes outside /api and /control, which need neither session nor secret.
+var publicRoutes = []string{"GET /launch", "GET /connect/callback/{state}", "GET /connect/done/{id}", "/"}
+
+func TestNoRouteWithoutGuard(t *testing.T) {
+	if len(apiRoutes) < 45 {
+		t.Fatalf("only %d API routes", len(apiRoutes))
+	}
+	for pattern := range (&server{}).handlers() {
+		_, path, ok := strings.Cut(pattern, " ")
+		if !ok {
+			path = pattern
+		}
+		if !strings.HasPrefix(path, "/api/") && !strings.HasPrefix(path, "/control/") && !slices.Contains(publicRoutes, pattern) {
+			t.Errorf("%s is registered without a guard", pattern)
+		}
+	}
 }
 
 func TestEveryRouteIsGuarded(t *testing.T) {

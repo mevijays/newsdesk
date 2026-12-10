@@ -321,6 +321,10 @@ func (s *server) finish(ctx context.Context, c *connection, username, password s
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	id := c.view.Profile.ID
+	s.mu.Unlock()
+	s.Sync.SyncNow(id) // a new profile, or one that may have waited for a reconnect
 	if old.AppPassword != "" && old.AppPassword != password {
 		s.revoke(ctx, old) // it has been replaced and nobody would remember to remove it
 	}
@@ -343,22 +347,25 @@ func (s *server) saveConnection(ctx context.Context, c *connection, user core.Re
 		return old, err
 	}
 	oldCreds := credentials(p, "")
-	p.User, p.Status = user, core.ProfileConnected
-	applyCheck(&p, c.check)
-	if version != "" {
-		p.WPVersion = version
-	}
-	if c.label != "" {
-		p.Label = c.label
-	}
-	if c.color != "" {
-		p.Color = c.color
-	}
-	if p.Label == "" {
-		p.Label = p.SiteName
-	}
-	if p.Label == "" {
-		p.Label = siteKey(p.SiteURL)
+	fill := func(p *core.Profile) error {
+		p.User, p.Status = user, core.ProfileConnected
+		applyCheck(p, c.check)
+		if version != "" {
+			p.WPVersion = version
+		}
+		if c.label != "" {
+			p.Label = c.label
+		}
+		if c.color != "" {
+			p.Color = c.color
+		}
+		if p.Label == "" {
+			p.Label = p.SiteName
+		}
+		if p.Label == "" {
+			p.Label = siteKey(p.SiteURL)
+		}
+		return nil
 	}
 	if !exists {
 		p.ID, p.CreatedAt = strings.ToLower(rand.Text()), s.Now().UTC()
@@ -370,7 +377,13 @@ func (s *server) saveConnection(ctx context.Context, c *connection, user core.Re
 	if err := s.setSecret(ctx, name, password); err != nil {
 		return old, err
 	}
-	if err := s.Store.SaveProfile(ctx, p); err != nil {
+	if exists {
+		p, err = s.Store.PatchProfile(ctx, p.ID, fill)
+	} else {
+		fill(&p)
+		err = s.Store.SaveProfile(ctx, p)
+	}
+	if err != nil {
 		var undo error
 		if oldErr == nil {
 			undo = s.Secrets.Set(ctx, name, oldPassword)
@@ -445,8 +458,11 @@ func (s *server) setSecret(ctx context.Context, name, value string) error {
 		return err
 	}
 	for _, p := range ps {
-		p.Status = core.ProfileNeedsReconnect
-		if err := errors.Join(s.Store.SaveProfile(ctx, p), s.Secrets.Delete(ctx, core.ProfileSecret(p.ID))); err != nil {
+		_, err := s.Store.PatchProfile(ctx, p.ID, func(p *core.Profile) error {
+			p.Status = core.ProfileNeedsReconnect
+			return nil
+		})
+		if err := errors.Join(err, s.Secrets.Delete(ctx, core.ProfileSecret(p.ID))); err != nil {
 			return err
 		}
 	}

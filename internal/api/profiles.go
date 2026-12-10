@@ -120,14 +120,11 @@ func (s *server) patchProfile(w http.ResponseWriter, r *http.Request) error {
 // updateProfile changes the profile as it is now, so that a slow request cannot
 // undo another change or bring back a deleted profile.
 func (s *server) updateProfile(ctx context.Context, id string, change func(*core.Profile)) (core.Profile, error) {
-	s.data.Lock()
-	defer s.data.Unlock()
-	p, err := s.Store.GetProfile(ctx, id)
-	if err != nil {
-		return p, err
-	}
-	change(&p)
-	return normal(p), s.Store.SaveProfile(ctx, p)
+	p, err := s.Store.PatchProfile(ctx, id, func(p *core.Profile) error {
+		change(p)
+		return nil
+	})
+	return normal(p), err
 }
 
 func (s *server) deleteProfile(w http.ResponseWriter, r *http.Request) error {
@@ -145,6 +142,9 @@ func (s *server) deleteProfile(w http.ResponseWriter, r *http.Request) error {
 	}()
 	if err != nil {
 		return err
+	}
+	if err := s.Media.RemoveProfile(p.ID); err != nil {
+		s.Log.Warn("picture files not removed", "err", err) // removed at the next start
 	}
 	// Last, so that a failed removal does not leave a profile that cannot sign in.
 	revoked := password != "" && s.revoke(ctx, credentials(p, password))
@@ -169,19 +169,15 @@ func (s *server) activateProfile(w http.ResponseWriter, r *http.Request) error {
 	ctx := context.WithoutCancel(r.Context())
 	s.data.Lock()
 	defer s.data.Unlock()
-	p, err := s.Store.GetProfile(ctx, r.PathValue("id"))
-	if err != nil {
-		return err
-	}
 	now := s.Now().UTC()
-	p.LastUsedAt = &now
-	if err := s.Store.SaveProfile(ctx, p); err != nil {
+	p, err := s.updateProfile(ctx, r.PathValue("id"), func(p *core.Profile) { p.LastUsedAt = &now })
+	if err != nil {
 		return err
 	}
 	if err := s.setActive(ctx, p.ID); err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, normal(p))
+	return writeJSON(w, http.StatusOK, p)
 }
 
 // setActive needs s.data.
@@ -258,8 +254,11 @@ func (s *server) refreshProfile(w http.ResponseWriter, r *http.Request) error {
 // needsReconnect marks the profile unless its password was replaced meanwhile.
 func (s *server) needsReconnect(w http.ResponseWriter, r *http.Request, id, refused string) error {
 	ctx := r.Context()
+	s.data.Lock() // held by every change of the password
+	defer s.data.Unlock()
+	now, getErr := s.Secrets.Get(ctx, core.ProfileSecret(id))
 	p, err := s.updateProfile(ctx, id, func(p *core.Profile) {
-		if now, err := s.Secrets.Get(ctx, core.ProfileSecret(id)); err != nil || now == refused {
+		if getErr != nil || now == refused {
 			p.Status = core.ProfileNeedsReconnect
 		}
 	})
