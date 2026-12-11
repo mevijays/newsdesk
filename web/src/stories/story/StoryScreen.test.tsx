@@ -10,7 +10,8 @@ const headlineField = () => screen.findByRole('textbox', { name: 'Headline' }, {
 const patches = (calls: { method: string; path: string; body: unknown }[], id: string) =>
   calls.filter((c) => c.method === 'PATCH' && c.path.startsWith(`/api/posts/${id}`))
 
-describe('story screen', () => {
+// These render the whole app with real timers, which takes seconds on a busy machine.
+describe('story screen', { timeout: 15_000 }, () => {
   it('saves what is typed in the headline, about a second after typing stops', async () => {
     const { user, calls } = renderApp('/p/p-harbour/stories/p-harbour-s2', 'several')
     const title = await headlineField()

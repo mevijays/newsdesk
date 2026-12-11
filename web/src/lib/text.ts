@@ -3,7 +3,8 @@ export const siteAddress = (url: string) => url.replace(/^https?:\/\//i, '').rep
 
 /** One or two initials, split by whole characters. One is enough when vowel signs or conjuncts make them wide. */
 export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
+  // Brackets and other marks are not letters: "Test 7.2 (editor)" gives TE.
+  const words = name.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{M}\p{N}\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f]/gu, '')).filter(Boolean)
   const picked = words.length > 1 ? [words[0]!, words[words.length - 1]!] : words
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
   const first = (w: string) => segmenter.segment(w)[Symbol.iterator]().next().value?.segment ?? ''

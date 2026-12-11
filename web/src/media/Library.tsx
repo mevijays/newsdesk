@@ -165,7 +165,7 @@ function HereTab({ picking }: { picking?: Picking }) {
                   className={cx('group block w-full overflow-hidden rounded-md border-2 bg-surface text-start', selected ? 'border-accent' : 'border-transparent')}
                 >
                   <span className="relative block aspect-square bg-sunken">
-                    <img src={mediaFile(m.id, 'thumb')} alt="" loading="lazy" className="size-full object-cover" />
+                    <Thumb key={m.id} src={mediaFile(m.id, 'thumb')} className="size-full object-cover" />
                     {selected && <Icon name="check-circle" className="absolute end-1.5 top-1.5 rounded-full bg-surface text-xl text-accent" />}
                     {!m.altText && (
                       <span className="absolute start-1.5 bottom-1.5 rounded-sm bg-warn-wash px-1.5 text-xs font-semibold text-warn">No description</span>
@@ -279,7 +279,7 @@ function SiteTab({ picking }: { picking?: Picking }) {
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
             {result.items.map((s) => (
               <li key={s.wpId} className="overflow-hidden rounded-md border border-line bg-surface">
-                <img src={imageUrl(profile, s.thumbUrl)} alt="" loading="lazy" className="aspect-square w-full bg-sunken object-cover" />
+                <Thumb key={s.wpId} src={imageUrl(profile, s.thumbUrl)} className="aspect-square w-full bg-sunken object-cover" />
                 <div className="p-1.5">
                   <p dir="auto" className="truncate text-sm">
                     {s.altText || s.fileName}
@@ -300,4 +300,17 @@ function SiteTab({ picking }: { picking?: Picking }) {
       )}
     </div>
   )
+}
+
+/** A picture that may not be available, such as a site image while the site is offline. */
+function Thumb({ src, className }: { src: string; className: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed)
+    return (
+      <span className={cx(className, 'flex flex-col items-center justify-center gap-1 bg-sunken text-center text-xs text-soft')}>
+        <Icon name="picture-o" className="text-2xl text-faint" />
+        Not available now
+      </span>
+    )
+  return <img src={src} alt="" loading="lazy" className={className} onError={() => setFailed(true)} />
 }

@@ -64,20 +64,26 @@ describe('scanBlocks', () => {
     expect(parseJson(json)).toEqual({ a: 'x --> <b>&"\\' })
   })
 
-  it('reads a story of 1 MB well under a second', () => {
+  it('reads a story of 1 MB without slowing down with size', () => {
     const block = '<!-- wp:paragraph -->\n<p>यह <strong>एक</strong> पैरा है, with <a href="https://e.com">a link</a>.</p>\n<!-- /wp:paragraph -->\n\n'
-    const text = block.repeat(Math.ceil(2 ** 20 / block.length))
-    // Best of three: other test files share the processor.
-    let took = Infinity
-    for (let i = 0; i < 3 && took >= 1000; i++) {
-      const start = performance.now()
-      const story = load(text)
-      const out = writeStory(story, story)
-      took = Math.min(took, performance.now() - start)
-      expect(out).toBe(text)
+    // Compares two sizes, so that a busy computer does not matter: four times the
+    // text should take about four times as long (an earlier bug made 1 MB take 10 s).
+    const best = (size: number) => {
+      const text = block.repeat(Math.ceil(size / block.length))
+      let took = Infinity
+      for (let i = 0; i < 3; i++) {
+        const start = performance.now()
+        const story = load(text)
+        const out = writeStory(story, story)
+        took = Math.min(took, performance.now() - start)
+        expect(out).toBe(text)
+      }
+      return took
     }
-    expect(took).toBeLessThan(1000)
-  })
+    const small = best(2 ** 18)
+    const large = best(2 ** 20)
+    expect(large / small).toBeLessThan(10)
+  }, 60_000)
 
   it('reads an unclosed 1 MB comment quickly', () => {
     const text = '<!-- wp:paragraph {"a":1'.repeat(40000)
