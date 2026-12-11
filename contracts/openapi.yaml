@@ -304,11 +304,76 @@ paths:
         Only http(s) addresses on the profile's own host and port, else 404. Fetched without credentials, accepted only if it is
         an image, kept for offline use.
       responses: { "200": { description: Image bytes } }
+  # Milestone 3. Services that are not built answer 404.
+  /api/settings/ai-key:
+    put:
+      summary: "Store the AI key. Body: {key}. Empty key is invalid; use DELETE."
+      responses: { "204": { description: Stored } }
+    delete:
+      responses: { "204": { description: Removed } }
+  /api/ai/test:
+    post:
+      summary: "Try an endpoint without storing it. Body: {baseUrl, model, key?}; no key means the stored one."
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/AITest" } } } } }
+  /api/ai/review:
+    post:
+      summary: Spelling, grammar and clarity suggestions. Body AIReviewRequest. 409 ai_off when no endpoint is set.
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/AIReview" } } } } }
+  /api/ai/rewrite:
+    post:
+      summary: Rewrite a selection or the story. Body AIRewriteRequest.
+      description: |
+        Answers application/x-ndjson: lines {"chunk": text} as the endpoint writes, then one {"done": AIRewrite} or
+        {"error": Error.error}. Errors found before the first line are ordinary JSON errors. Closing the request stops the endpoint.
+      responses: { "200": { description: Stream } }
+  /api/ai/usage:
+    get:
+      summary: "Calls to the AI endpoint. Query: days (default 30)"
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/AIUsage" } } } } }
+  /api/posts/{id}/review:
+    post:
+      summary: Approve or return a story waiting for review. Body ReviewDecision.
+      description: Goes through submit, so it is queued offline and WordPress checks the capability. Return needs a note.
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } } }
+  /api/posts/{id}/notes:
+    get:
+      summary: Review notes, oldest first, from this computer
+      responses: { "200": { content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/ReviewNote" } } } } } }
+    post:
+      summary: "Add a note. Body: {body}. Sent when the site answers; needs the companion plugin to reach other people."
+      responses: { "201": { content: { application/json: { schema: { $ref: "#/components/schemas/ReviewNote" } } } } }
+  /api/posts/{id}/revisions:
+    get:
+      summary: The site's revisions, newest first, at most 20. Needs the site; 409 not_on_site_yet for local stories.
+      responses: { "200": { content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/RemoteRevision" } } } } } }
+  /api/profiles/{id}/health:
+    get:
+      summary: "Site software and updates. Query: refresh=1 to read the site now. Offline: the stored copy, or 409 offline."
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/SiteHealth" } } } } }
+  /api/profiles/{id}/stats:
+    get:
+      summary: "Counts for the dashboard. Query: days (7, 30, 90), refresh=1. Offline as for health."
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/SiteStats" } } } } }
+  /api/profiles/{id}/users:
+    get:
+      summary: Accounts signed in now. Needs the site and the companion plugin.
+      responses: { "200": { content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/SiteUser" } } } } } }
+  /api/posts/{id}/lock:
+    get:
+      summary: Whether someone else has the story open on the site. known false without the companion or offline.
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/PostLock" } } } } }
+    post:
+      summary: Mark the story as being edited by this account; about once a minute while it is open and online.
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/PostLock" } } } } }
+  /api/companion.zip:
+    get:
+      summary: The NewsDesk companion plugin, to install on the site
+      responses: { "200": { description: application/zip, as an attachment } }
   /api/settings:
     get:
       responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } } }
     patch:
-      description: Any subset of Settings except `aiKeySet` and `activeProfileId`. `aiBaseUrl` is "" or an http(s) URL without credentials, query or fragment; plain http only for loopback and private network hosts. The AI key gets its own route in milestone 3.
+      description: Any subset of Settings except `aiKeySet` and `activeProfileId`. `aiBaseUrl` is "" or an http(s) URL without credentials, query or fragment; plain http only for loopback and private network hosts. The AI key has its own route, /api/settings/ai-key.
       responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } } }
   /api/app/quit:
     post:
@@ -363,6 +428,16 @@ components:
         tags: { type: array, items: { type: string } }
         format: { type: string }
         sticky: { type: boolean }
-        meta: { type: object, description: "Free for the UI; keys in use: language (auto, en, hi, hinglish)" }
+        meta: { type: object, description: "Free for the UI; keys in use: language (auto, en, hi, hinglish), seo (SEOFields; synced with sites that have the companion)" }
     Profile: { type: object, description: core.Profile }
     Settings: { type: object, description: core.Settings }
+    # Milestone 3; field lists in internal/core/site.go and services.go, mirrored in web/src/api/types.ts.
+    AITest: { type: object, description: core.AITest }
+    AIReview: { type: object, description: core.AIReview }
+    AIUsage: { type: object, description: core.AIUsage }
+    ReviewNote: { type: object, description: core.ReviewNote }
+    RemoteRevision: { type: object, description: core.RemoteRevision }
+    SiteHealth: { type: object, description: core.SiteHealth }
+    SiteStats: { type: object, description: core.SiteStats }
+    SiteUser: { type: object, description: core.SiteUser }
+    PostLock: { type: object, description: core.PostLock }

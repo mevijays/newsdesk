@@ -251,3 +251,169 @@ export interface OutboxEntry {
 export interface ApiErrorBody {
   error: { code: string; message: string; issue?: Issue }
 }
+
+// Milestone 3. Mirrors internal/core/site.go and internal/core/services.go.
+
+export interface SiteComponent {
+  slug: string
+  name: string
+  version: string
+  active: boolean
+  update: string
+}
+
+export interface SiteUser {
+  id: number
+  displayName: string
+  roles: string[]
+  avatarUrl: string
+  lastSeen: string | null
+  loginAt: string | null
+  sessions: number
+}
+
+export interface SiteHealth {
+  takenAt: string
+  source: 'companion' | 'rest'
+  wpVersion: string
+  wpUpdate: string
+  phpVersion: string
+  plugins: SiteComponent[] | null
+  themes: SiteComponent[] | null
+  updatesKnown: boolean
+  users: SiteUser[] | null
+  issues: Issue[] | null
+}
+
+export interface NamedCount {
+  id: number
+  name: string
+  count: number
+}
+
+export interface SiteStats {
+  takenAt: string
+  days: number
+  totals: Record<string, number> | null
+  perDay: { day: string; count: number }[]
+  perAuthor: NamedCount[]
+  perCategory: NamedCount[]
+  partial: boolean
+  issues: Issue[] | null
+}
+
+export interface PostLock {
+  known: boolean
+  held: boolean
+  userId: number
+  name: string
+  since: string | null
+}
+
+/** In Post.meta.seo; sent to the site only when it has the companion plugin. */
+export interface SEOFields {
+  plugin: 'yoast' | 'rankmath' | 'none'
+  title: string
+  description: string
+  focusKeyword: string
+}
+
+export interface RemoteRevision {
+  id: number
+  authorId: number
+  date: string
+  title: string
+  content: string
+  excerpt: string
+}
+
+export type NoteKind = 'note' | 'returned' | 'approved'
+
+export interface ReviewNote {
+  id: number
+  postId: string
+  remoteId: number
+  authorId: number
+  authorName: string
+  kind: NoteKind
+  body: string
+  createdAt: string
+}
+
+export interface ReviewDecision {
+  revision: number
+  approve: boolean
+  status?: 'publish' | 'future'
+  scheduledAt?: string | null
+  note: string
+}
+
+export type StoryLanguage = 'auto' | 'en' | 'hi' | 'hinglish'
+
+export interface AITest {
+  ok: boolean
+  model: string
+  reply: string
+  millis: number
+  models: string[] | null
+  issue: Issue | null
+}
+
+export interface AIParagraph {
+  key: string
+  text: string
+}
+
+export interface AIReviewRequest {
+  postId: string
+  language: StoryLanguage
+  title: string
+  paragraphs: AIParagraph[]
+}
+
+/** Offsets are JavaScript string indexes into the paragraph's text; key "title" is the headline. */
+export interface AISuggestion {
+  id: string
+  key: string
+  start: number
+  end: number
+  find: string
+  replace: string
+  kind: 'spelling' | 'grammar' | 'clarity' | 'style'
+  reason: string
+}
+
+export interface AIReview {
+  suggestions: AISuggestion[]
+  dropped: number
+  model: string
+}
+
+export type RewriteMode = 'shorter' | 'longer' | 'simpler' | 'formal' | 'headlines' | 'summary'
+
+export interface AIRewriteRequest {
+  postId: string
+  language: StoryLanguage
+  mode: RewriteMode
+  text: string
+  context: string
+}
+
+export interface AIRewrite {
+  text: string
+  options: string[] | null
+  warnings: Issue[] | null
+  model: string
+}
+
+/** One line of the POST /api/ai/rewrite answer (newline-delimited JSON). */
+export type AIRewriteLine = { chunk: string } | { done: AIRewrite } | { error: ApiErrorBody['error'] }
+
+export interface AIUsage {
+  since: string
+  runs: number
+  failed: number
+  inputTokens: number
+  outputTokens: number
+  byAction: Record<string, number>
+}

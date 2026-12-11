@@ -22,6 +22,7 @@ import (
 // trash, filtering of authors' HTML, and silently dropped terms and images.
 // fault can cut the connection or stop the engine around any call.
 type fakeWP struct {
+	core.WordPress // milestone 3 methods the engine does not use; calling one panics
 	mu        sync.Mutex
 	offset    time.Duration // site clock minus this computer's
 	users     map[string]*fakeUser

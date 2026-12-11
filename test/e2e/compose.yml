@@ -3,6 +3,7 @@
 #   http://localhost:8168   WordPress 6.8, "local" environment
 #   https://localhost:8472  the 7.2 site behaving like production (private CA)
 #   https://localhost:8468  the 6.8 site behaving like production (private CA)
+#   http://localhost:11435  Ollama, an OpenAI-compatible AI endpoint (profile "ai")
 name: newsdesk-e2e
 x-wp-env: &wpenv
   WORDPRESS_DB_HOST: db
@@ -74,4 +75,9 @@ services:
       WORDPRESS_DB_NAME: wp68
       HOME: /tmp
     volumes: [wp68:/var/www/html]
-volumes: { db: {}, wp72: {}, wp68: {}, caddy: {} }
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [ai]
+    ports: ["127.0.0.1:11435:11434"]
+    volumes: [ollama:/root/.ollama]
+volumes: { db: {}, wp72: {}, wp68: {}, caddy: {}, ollama: {} }

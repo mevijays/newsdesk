@@ -75,7 +75,7 @@ func TestRoutesMatchContract(t *testing.T) {
 			}
 			continue
 		}
-		for _, m := range regexp.MustCompile(`(?:^ {4}|[{,] )(get|post|patch|delete):`).FindAllStringSubmatch(line, -1) {
+		for _, m := range regexp.MustCompile(`(?:^ {4}|[{,] )(get|post|put|patch|delete):`).FindAllStringSubmatch(line, -1) {
 			if path != "" {
 				contract = append(contract, strings.ToUpper(m[1])+" "+wildcard.ReplaceAllString(path, "x"))
 			}

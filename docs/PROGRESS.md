@@ -17,7 +17,11 @@ A package is **done** only after the lead has run its checks. Plan: [IMPLEMENTAT
 | F. Sync and scheduler | agent F | done | Race tests pass (lead rerun, live tests on 7.2 and 6.8 included). Crash matrix of 217 cut points (kill or lost connection before and after each site call, with and without user edits): one post, one copy per image, no temporary slug, no lost edit. Randomised two-sided editing; real SIGKILL test. Lead read the send, compare and trash code and added a warning when a status changed on the site is kept. Wired in cmd/newsdesk/syncer.go. | Not tested: multisite, slug-rewriting plugins, first pull of a very large site, Windows at run time |
 | G. Story screens and media | agent G | done (mock only) | Type check, 368 web tests and the production build pass (lead rerun; no mock code in the build, editor in its own chunk). Autosave keeps every edit until the service confirms it, one request at a time, emergency copy in the browser when the service stops. Lists, story screen, publishing, conflicts, history, preview, images, outbox, dashboard seen in Chrome in mock mode, light, dark and phone width. Lead read the save logic. | Not yet run against the real service; contract gaps: no route to create a category, no submitted revision on a post |
 | N. Local API and image files | agent N | done | Every contract route against the real store; a test compares registered routes with openapi.yaml and another fails on any unguarded route. Race tests pass (lead rerun). PATCH of a 50 kB story p95 3.9 ms; 24 MP JPEG upload 0.45 s, about 100 MB peak. Pictures: EXIF orientation, location data removed, P3 kept, bombs refused before decoding. Site pictures only from public addresses or the site's own host. Lead read remote fetching, guards, saving and history. | Sync engine still a stand-in in cmd/newsdesk/syncer_standin.go |
-| H to K (milestone 3) | | not started | | |
+| M3 contracts | lead | done | internal/core/site.go and services.go; Store and WordPress methods; migration 0003 with store tests; routes registered with placeholders in internal/api/{ai,review,health,companion}.go and cmd/newsdesk/*wire.go; openapi.yaml and web/src/api/types.ts. Ollama with qwen2.5:1.5b and llama3.2:1b on http://localhost:11435 (compose profile "ai", user decision 2026-12-11). | |
+| H. AI | agent H | in progress | | |
+| I. Companion plugin | agent I | in progress | | |
+| J. Approval | agent J | in progress | | |
+| K. Dashboard and site health | agent K | in progress | | |
 | L, M (milestone 4) | | not started | | |
 | Release (milestone 5) | | not started | | |
 
@@ -32,6 +36,8 @@ api.New(api.Deps{Store, Secrets, WordPress, Sync core.Syncer, Media *media.Libra
 media.Open(dir string, client *http.Client) (*media.Library, error) // implements core.MediaFiles; files under dir/<profile>/
 syncer.New(syncer.Deps{Store, Secrets, WordPress, Files core.MediaFiles, Log, Now}) *syncer.Engine // implements core.Syncer
 (*syncer.Engine).Run(ctx)                            // blocks until ctx ends and running work has stopped
+// Milestone 3: each returns the core interface, built in cmd/newsdesk/<name>wire.go
+ai.New(...) core.AI; review.New(...) core.Reviews (+ Run); health.New(...) core.Health; companion.New(...) core.Companion
 ```
 
 `NEWSDESK_HOME` overrides the data folder (default `~/.newsdesk`). Tests must always set it to a temporary folder.

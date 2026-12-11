@@ -113,6 +113,24 @@ type Store interface {
 
 	LogActivity(ctx context.Context, profileID, kind, message string) error
 
+	// Review notes. AddReviewNote stores a note with RemoteID 0 unless set.
+	AddReviewNote(ctx context.Context, n ReviewNote) (ReviewNote, error)
+	ListReviewNotes(ctx context.Context, postID string) ([]ReviewNote, error) // oldest first
+	// UnsentReviewNotes lists notes of the profile's posts with RemoteID 0, oldest first.
+	UnsentReviewNotes(ctx context.Context, profileID string) ([]ReviewNote, error)
+	MarkReviewNoteSent(ctx context.Context, id, remoteID int64) error
+	// MergeRemoteNotes adds notes from the site that are not here yet, matched by
+	// RemoteID, to the local post with that WordPress ID. Notes of posts not on
+	// this computer are skipped. Returns how many were added.
+	MergeRemoteNotes(ctx context.Context, profileID string, notes []RemoteNote) (int, error)
+
+	// Snapshots keep the newest copy per profile and kind; saving replaces it.
+	SaveSnapshot(ctx context.Context, profileID string, s Snapshot) error
+	GetSnapshot(ctx context.Context, profileID, kind string) (Snapshot, error) // ErrNotFound
+
+	AddAIRun(ctx context.Context, r AIRun) error
+	AIUsage(ctx context.Context, since time.Time) (AIUsage, error)
+
 	Close() error
 }
 
@@ -155,6 +173,9 @@ type RemotePost struct {
 	Format        string    `json:"format"`
 	Sticky        bool      `json:"sticky"`
 	Link          string    `json:"link"`
+	// SEO is the SEO plugin's fields through the companion; nil when the site has
+	// no companion or the plugin offers no SEO.
+	SEO *SEOFields `json:"seo,omitempty"`
 }
 
 // PostWrite holds fields to create or change; nil fields are not sent.
@@ -170,6 +191,7 @@ type PostWrite struct {
 	Tags          *[]int64
 	Format        *string
 	Sticky        *bool
+	SEO           *SEOFields // sent only to sites with the companion; Plugin is ignored
 }
 
 // RemoteQuery selects remote posts; results are ordered by modified, newest first.
@@ -248,6 +270,26 @@ type WordPress interface {
 	ListTerms(ctx context.Context, c Credentials, taxonomy string) ([]Term, error)
 	// EnsureTag returns the ID of the tag, creating it if needed.
 	EnsureTag(ctx context.Context, c Credentials, name string) (int64, error)
+
+	// Milestone 3, core REST. Permission failures are *IssueError with IssueNotPermitted.
+
+	// PostFacts lists posts with only the fields statistics need. total counts all matches.
+	PostFacts(ctx context.Context, c Credentials, q FactsQuery) (facts []PostFact, total int, err error)
+	ListPlugins(ctx context.Context, c Credentials) ([]SiteComponent, error) // Update is ""
+	ListThemes(ctx context.Context, c Credentials) ([]SiteComponent, error)  // Update is ""
+	// ListRevisions returns up to 20 revisions, newest first, with raw content.
+	ListRevisions(ctx context.Context, c Credentials, postID int64) ([]RemoteRevision, error)
+
+	// Milestone 3, the companion plugin (namespace newsdesk/v1). Without it, these
+	// return *IssueError with IssueNoCompanion.
+
+	CompanionSite(ctx context.Context, c Credentials) (CompanionSite, error)
+	CompanionUsers(ctx context.Context, c Credentials) ([]SiteUser, error)
+	GetPostLock(ctx context.Context, c Credentials, postID int64) (PostLock, error)
+	TakePostLock(ctx context.Context, c Credentials, postID int64) (PostLock, error)
+	// ListNotes returns notes on posts this account may edit, changed after since.
+	ListNotes(ctx context.Context, c Credentials, since time.Time) ([]RemoteNote, error)
+	AddNote(ctx context.Context, c Credentials, postID int64, kind, body string) (RemoteNote, error)
 }
 
 // MediaFiles gives the sync engine the image bytes. Implemented by internal/media.

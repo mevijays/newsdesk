@@ -76,6 +76,9 @@ func serve(dir string) (err error) {
 	defer waitFor(&running, workStopTimeout, log)
 	defer stopWork()
 	running.Go(func() { b.run(work) })
+	if b.reviews != nil {
+		running.Go(func() { b.reviews.Run(work) })
+	}
 	running.Go(func() {
 		if err := b.media.RemoveOrphans(work, b.store); err != nil && work.Err() == nil {
 			log.Warn("orphan picture files not removed", "err", err)
@@ -92,7 +95,8 @@ func serve(dir string) (err error) {
 	refreshLoginItem(ctx, b.store, log)
 	srv := &http.Server{
 		Handler: api.New(api.Deps{
-			Store: b.store, Secrets: b.secrets, WordPress: b.wordpress, Sync: b.sync, Media: b.media, SecretLost: b.secretLost, UI: web.Files(),
+			Store: b.store, Secrets: b.secrets, WordPress: b.wordpress, Sync: b.sync, Media: b.media,
+			AI: b.ai, Reviews: b.reviews, Health: b.health, Companion: b.companion, SecretLost: b.secretLost, UI: web.Files(),
 			Version: core.Version, Port: info.Port, ControlSecret: info.Secret,
 			Quit: stop, SetStartAtLogin: setStartAtLogin, Log: log,
 		}),

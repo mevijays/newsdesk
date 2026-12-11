@@ -40,6 +40,11 @@ type Deps struct {
 	Secrets   core.Secrets
 	WordPress core.WordPress
 	Sync      core.Syncer
+	// Milestone 3 services. Optional: routes of a missing one answer 404.
+	AI        core.AI
+	Reviews   core.Reviews
+	Health    core.Health
+	Companion core.Companion
 	Media     *media.Library
 	UI        fs.FS // rooted at index.html
 
@@ -136,6 +141,8 @@ func (s *server) apiRoutes() map[string]apiRoute {
 		"POST /api/profiles/{id}/posts": {s.createPost, maxStory},
 		"PATCH /api/posts/{id}":         {s.patchPost, maxStory},
 		"POST /api/profiles/{id}/media": {s.addMedia, media.MaxUpload + 1},
+		"POST /api/ai/review":           {s.aiReview, maxStory},
+		"POST /api/ai/rewrite":          {s.aiRewrite, maxStory},
 	}
 	for pattern, h := range map[string]handler{
 		"GET /api/bootstrap":                     s.bootstrap,
@@ -182,6 +189,25 @@ func (s *server) apiRoutes() map[string]apiRoute {
 		"GET /api/profiles/{id}/site-media":                s.searchSiteMedia,
 		"POST /api/profiles/{id}/site-media/{wpId}/import": s.importSiteMedia,
 		"GET /api/profiles/{id}/image":                     s.siteImage,
+
+		// Milestone 3. Package H: ai.go
+		"PUT /api/settings/ai-key":    s.setAIKey,
+		"DELETE /api/settings/ai-key": s.deleteAIKey,
+		"POST /api/ai/test":           s.aiTest,
+		"GET /api/ai/usage":           s.aiUsage,
+		// Package J: review.go
+		"POST /api/posts/{id}/review":   s.reviewPost,
+		"GET /api/posts/{id}/notes":     s.listNotes,
+		"POST /api/posts/{id}/notes":    s.addNote,
+		"GET /api/posts/{id}/revisions": s.listRevisions,
+		// Package K: health.go
+		"GET /api/profiles/{id}/health": s.siteHealth,
+		"GET /api/profiles/{id}/stats":  s.siteStats,
+		"GET /api/profiles/{id}/users":  s.siteUsers,
+		// Package I: companion.go
+		"GET /api/posts/{id}/lock":  s.getLock,
+		"POST /api/posts/{id}/lock": s.takeLock,
+		"GET /api/companion.zip":    s.companionZip,
 
 		"GET /api/settings":   s.getSettings,
 		"PATCH /api/settings": s.patchSettings,

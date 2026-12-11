@@ -21,6 +21,12 @@ type backend struct {
 	sync       core.Syncer
 	run        func(ctx context.Context) // the sync engine; returns when ctx ends and its work has stopped
 	secretLost func(error) bool
+
+	// Milestone 3; each built in its own file of this folder, nil until then.
+	ai        core.AI
+	reviews   core.Reviews
+	health    core.Health
+	companion core.Companion
 }
 
 // openBackend connects the real implementations. The keychain is first used when
@@ -45,5 +51,9 @@ func openBackend(ctx context.Context, dir string, log *slog.Logger) (*backend, e
 		},
 	}
 	b.sync, b.run = newSyncer(b, log)
+	b.ai = newAI(b, log)
+	b.reviews = newReviews(b, log)
+	b.health = newHealth(b, log)
+	b.companion = newCompanion(b, log)
 	return b, nil
 }
