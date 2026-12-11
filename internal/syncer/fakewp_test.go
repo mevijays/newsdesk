@@ -23,20 +23,20 @@ import (
 // fault can cut the connection or stop the engine around any call.
 type fakeWP struct {
 	core.WordPress // milestone 3 methods the engine does not use; calling one panics
-	mu        sync.Mutex
-	offset    time.Duration // site clock minus this computer's
-	users     map[string]*fakeUser
-	posts     map[int64]*fakePost
-	media     map[int64]*core.RemoteMedia
-	cats      map[int64]string
-	tags      map[int64]string
-	nextID    int64
-	oldSlugs  map[int64][]string // what WordPress keeps as _wp_old_slug
-	calls     []string
-	lists     int           // ListPosts calls, to order equal modified times differently each time as WordPress does
-	noCron    bool          // scheduled posts stay scheduled until cron runs
-	down      bool          // every call fails as offline
-	localSkew time.Duration // the engine's clock minus the true time
+	mu             sync.Mutex
+	offset         time.Duration // site clock minus this computer's
+	users          map[string]*fakeUser
+	posts          map[int64]*fakePost
+	media          map[int64]*core.RemoteMedia
+	cats           map[int64]string
+	tags           map[int64]string
+	nextID         int64
+	oldSlugs       map[int64][]string // what WordPress keeps as _wp_old_slug
+	calls          []string
+	lists          int           // ListPosts calls, to order equal modified times differently each time as WordPress does
+	noCron         bool          // scheduled posts stay scheduled until cron runs
+	down           bool          // every call fails as offline
+	localSkew      time.Duration // the engine's clock minus the true time
 
 	// fault is asked before each call. It may return cutBefore or cutAfter (the
 	// connection breaks before or after the site acts) or killBefore, killAfter.
