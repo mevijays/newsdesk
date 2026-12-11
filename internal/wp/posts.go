@@ -134,6 +134,12 @@ func (c *Client) ListPosts(ctx context.Context, cred core.Credentials, q core.Re
 	if q.Slug != "" {
 		v.Set("slug", slugText(q.Slug))
 	}
+	if s := strings.TrimSpace(q.Search); s != "" {
+		v.Set("search", s)
+	}
+	if q.AuthorID > 0 {
+		v.Set("author", strconv.FormatInt(q.AuthorID, 10))
+	}
 	var wire []wirePost
 	h, err := c.call(ctx, cred, http.MethodGet, postsPath, v, nil, &wire)
 	if page > 1 && apiCode(err) == "rest_post_invalid_page_number" {

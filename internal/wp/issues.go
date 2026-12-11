@@ -196,6 +196,7 @@ func issuePermission(path string, e *APIError) (core.Issue, bool) {
 	i := issueNoWrite()
 	switch {
 	case e.Code == "rest_cannot_publish":
+		i.Code = core.IssueCannotPublish
 		i.Title = "Your account cannot publish"
 		i.Detail = "WordPress does not let this account publish or schedule stories."
 		i.Fix = "Submit the story for review, or ask your site admin for the Author or Editor role."

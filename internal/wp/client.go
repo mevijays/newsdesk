@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -43,6 +44,7 @@ type Client struct {
 	signed    *http.Client // carries credentials, stays on one origin
 	userAgent string
 	retryWait time.Duration
+	clocks    sync.Map // origin -> time.Duration, see clock.go
 }
 
 // New returns a client.
@@ -237,11 +239,13 @@ func (c *Client) once(parent context.Context, r request) (*response, error) {
 		client = c.signed
 		req.Header.Set("Authorization", "Basic "+basicToken(*r.cred))
 	}
+	sent := time.Now()
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, transportError(parent, err)
 	}
 	defer resp.Body.Close()
+	c.noteClock(req.URL, resp.Header, sent, time.Now())
 	limit := int64(maxJSON)
 	if r.page {
 		limit = maxPage

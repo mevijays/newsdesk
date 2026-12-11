@@ -374,7 +374,7 @@ func TestLivePermissions(t *testing.T) {
 		slug := "newsdesk-tmp-" + unique()
 		p := l.create(t, "contributor", core.PostWrite{Title: new("Contributor story"), Content: new("<p>x</p>"), Slug: &slug, Status: new(core.StatusDraft)})
 		_, err := c.UpdatePost(ctx, contributor, p.ID, core.PostWrite{Status: new(core.StatusPublish)})
-		if i := wantIssue(t, err, core.IssueNoWrite); !strings.Contains(i.Title, "publish") {
+		if i := wantIssue(t, err, core.IssueCannotPublish); !strings.Contains(i.Title, "publish") {
 			t.Errorf("wording: %+v", i)
 		}
 		if e, ok := errors.AsType[*APIError](err); !ok || e.Status != 403 || e.Code != "rest_cannot_publish" || errors.Is(err, core.ErrOffline) {
@@ -549,5 +549,58 @@ func TestLiveHindi(t *testing.T) {
 		}
 		auto := l.create(t, "author", core.PostWrite{Title: new(strings.Repeat("मुख्यमंत्री ", 12) + u), Content: new("x"), Status: new(core.StatusPublish)})
 		t.Logf("slug made from a long title: %d characters = %d encoded bytes: %q", utf8.RuneCountInString(auto.Slug), len(url.PathEscape(auto.Slug)), auto.Slug)
+	})
+}
+
+func TestLiveLibraryAndUsers(t *testing.T) {
+	onLiveSites(t, func(t *testing.T, l live) {
+		ctx, c := t.Context(), l.client
+		for _, user := range []string{"editor", "author", "contributor"} {
+			items, total, err := c.ListMedia(ctx, l.cred(user), "", 1, 4)
+			if err != nil || len(items) != 4 || total < 10 {
+				t.Fatalf("list as %s: %d of %d, %v", user, len(items), total, err)
+			}
+			m := items[0]
+			if m.ID == 0 || m.SourceURL == "" || m.ThumbURL == m.SourceURL || m.Width == 0 || m.MIME != "image/jpeg" || m.AltText == "" || m.Caption == "" || m.Date.IsZero() || m.FileName == "" {
+				t.Errorf("as %s: %+v", user, m)
+			}
+			if one, err := c.GetMedia(ctx, l.cred(user), m.ID); err != nil || one != m {
+				t.Errorf("get as %s: %+v, %v", user, one, err)
+			}
+			byID, err := c.MediaByIDs(ctx, l.cred(user), []int64{items[0].ID, items[3].ID})
+			if err != nil || len(byID) != 2 || byID[items[3].ID] != items[3] {
+				t.Errorf("by IDs as %s: %v, %v", user, byID, err)
+			}
+		}
+		hindi, n, err := c.ListMedia(ctx, l.cred("author"), "समाचार", 1, 40)
+		if err != nil || n == 0 || len(hindi) != n {
+			t.Errorf("Hindi search: %d of %d, %v", len(hindi), n, err)
+		}
+		if _, err := c.GetMedia(ctx, l.cred("author"), 99999999); !errors.Is(err, core.ErrNotFound) {
+			t.Errorf("missing image: %v", err)
+		}
+
+		me, err := c.Me(ctx, l.cred("editor"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, user := range []string{"editor", "contributor"} {
+			names, err := c.UserNames(ctx, l.cred(user), []int64{1, me.ID, 99999})
+			if err != nil || names[1] == "" || names[me.ID] != "Test editor" || names[99999] != "" {
+				t.Errorf("names as %s: %v, %v", user, names, err)
+			}
+		}
+
+		author, err := c.Me(ctx, l.cred("author"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine, _, err := c.ListPosts(ctx, l.cred("editor"), core.RemoteQuery{Search: "Seed story", AuthorID: author.ID, PerPage: 100})
+		if err != nil || len(mine) == 0 || slices.ContainsFunc(mine, func(p core.RemotePost) bool { return p.AuthorID != author.ID || !strings.Contains(p.Title, "Seed") }) {
+			t.Errorf("search by author: %d, %v", len(mine), err)
+		}
+		if d, ok := c.ClockOffset(l.check.RestURL); !ok || d.Abs() > 5*time.Second {
+			t.Errorf("clock offset of a container on this computer: %v %v", d, ok)
+		}
 	})
 }
