@@ -1,6 +1,6 @@
 # NewsDesk: implementation plan
 
-Working name: **NewsDesk** (rename any time before milestone 5). Written 2026-12-10. Status: **approved, milestones 1 and 2 done on macOS, milestone 3 in progress**.
+Working name: **NewsDesk** (rename any time before milestone 5). Written 2026-12-10. Status: **approved, milestones 1, 2 and 3 done on macOS**.
 
 A single Go program for Windows and macOS. The user double-clicks it, their default browser opens, and they write, edit and review news stories offline. The app talks to WordPress only to sync, publish or schedule.
 

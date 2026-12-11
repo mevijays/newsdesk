@@ -1,6 +1,7 @@
 package syncer
 
 import (
+	"encoding/json"
 	"html"
 	"regexp"
 	"slices"
@@ -26,11 +27,12 @@ const (
 	fTags
 	fFormat
 	fSticky
+	fSEO // through the companion plugin; see sameSEO
 	nFields
 )
 
 var fieldNames = [nFields]string{"headline", "text", "excerpt", "web address", "status", "date", "featured image",
-	"categories", "tags", "format", "sticky setting"}
+	"categories", "tags", "format", "sticky setting", "SEO fields"}
 
 const draftPrefix = "newsdesk-draft-"
 
@@ -77,6 +79,8 @@ func same(f field, a, b core.RemotePost) bool {
 		return format(a.Format) == format(b.Format)
 	case fSticky:
 		return a.Sticky == b.Sticky
+	case fSEO:
+		return sameSEO(a.SEO, b.SEO)
 	}
 	return true
 }
@@ -94,6 +98,11 @@ func matches(f field, r, want core.RemotePost) bool {
 		return want.Status != core.StatusFuture || r.Date.Equal(want.Date)
 	case fCategories:
 		if len(want.Categories) == 0 && len(r.Categories) <= 1 {
+			return true
+		}
+	case fSEO:
+		// Nothing is asked for, or the site has nowhere to keep it.
+		if want.SEO == nil || r.SEO == nil || r.SEO.Plugin == seoNone {
 			return true
 		}
 	}
@@ -124,6 +133,9 @@ func like(f field, r, a core.RemotePost) bool {
 		return subset(r.Categories, a.Categories) || len(a.Categories) == 0 && len(r.Categories) <= 1
 	case fTags:
 		return subset(r.Tags, a.Tags)
+	case fSEO: // the SEO plugin keeps plain text on one line
+		return a.SEO != nil && r.SEO != nil && looseText(r.SEO.Title, a.SEO.Title) &&
+			looseText(r.SEO.Description, a.SEO.Description) && looseText(r.SEO.FocusKeyword, a.SEO.FocusKeyword)
 	}
 	return false
 }
@@ -185,6 +197,8 @@ func copyField(f field, dst *core.RemotePost, src core.RemotePost) {
 		dst.Format = src.Format
 	case fSticky:
 		dst.Sticky = src.Sticky
+	case fSEO:
+		dst.SEO = cloneSEO(src.SEO)
 	}
 }
 
@@ -204,6 +218,45 @@ func names(fs []field) []string {
 	for i, f := range fs {
 		out[i] = fieldNames[f]
 	}
+	return out
+}
+
+const seoNone = "none" // the companion plugin found no SEO plugin
+
+// sameSEO compares what the writer sees of the SEO fields. nil, a site or copy
+// without the companion plugin, is not known and so never differs.
+func sameSEO(a, b *core.SEOFields) bool {
+	return a == nil || b == nil || a.Title == b.Title && a.Description == b.Description && a.FocusKeyword == b.FocusKeyword
+}
+
+func cloneSEO(s *core.SEOFields) *core.SEOFields {
+	if s == nil {
+		return nil
+	}
+	c := *s
+	return &c
+}
+
+// seoOf reads Post.Meta "seo"; nil when the story has none.
+func seoOf(meta json.RawMessage) *core.SEOFields {
+	var m struct {
+		SEO *core.SEOFields `json:"seo"`
+	}
+	if len(meta) == 0 || json.Unmarshal(meta, &m) != nil {
+		return nil
+	}
+	return m.SEO
+}
+
+// withSEO returns meta with "seo" set, keeping the other keys.
+func withSEO(meta json.RawMessage, seo *core.SEOFields) json.RawMessage {
+	m := map[string]json.RawMessage{}
+	if len(meta) > 0 && json.Unmarshal(meta, &m) != nil {
+		m = map[string]json.RawMessage{} // not an object: only the UI writes meta, and it writes objects
+	}
+	b, _ := json.Marshal(seo)
+	m["seo"] = b
+	out, _ := json.Marshal(m)
 	return out
 }
 
@@ -260,23 +313,24 @@ func words(s string, dropCode bool) string {
 	return spaceRE.ReplaceAllString(html.UnescapeString(tagRE.ReplaceAllString(s, " ")), "")
 }
 
-// story is what the user wrote: the fields of core.Post that EditPost changes,
-// except Meta, which stays on this computer.
+// story is what the user wrote: the fields of core.Post that EditPost changes.
+// Of Meta only "seo" goes to the site; the rest stays on this computer.
 type story struct {
-	Title           string   `json:"title"`
-	Content         string   `json:"content"`
-	Excerpt         string   `json:"excerpt"`
-	Slug            string   `json:"slug"`
-	FeaturedMediaID string   `json:"featuredMediaId"`
-	Categories      []int64  `json:"categories"`
-	Tags            []string `json:"tags"`
-	Format          string   `json:"format"`
-	Sticky          bool     `json:"sticky"`
+	Title           string          `json:"title"`
+	Content         string          `json:"content"`
+	Excerpt         string          `json:"excerpt"`
+	Slug            string          `json:"slug"`
+	FeaturedMediaID string          `json:"featuredMediaId"`
+	Categories      []int64         `json:"categories"`
+	Tags            []string        `json:"tags"`
+	Format          string          `json:"format"`
+	Sticky          bool            `json:"sticky"`
+	SEO             *core.SEOFields `json:"seo,omitempty"`
 }
 
 func storyOf(p core.Post) story {
 	return story{Title: p.Title, Content: p.Content, Excerpt: p.Excerpt, Slug: p.Slug, FeaturedMediaID: p.FeaturedMediaID,
-		Categories: slices.Clone(p.Categories), Tags: slices.Clone(p.Tags), Format: p.Format, Sticky: p.Sticky}
+		Categories: slices.Clone(p.Categories), Tags: slices.Clone(p.Tags), Format: p.Format, Sticky: p.Sticky, SEO: seoOf(p.Meta)}
 }
 
 func emptyStory(st story) bool {

@@ -220,6 +220,7 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
         const body = init?.body instanceof Blob ? init.body : init?.body ? JSON.parse(String(init.body)) : {}
         const result = await handle(match[1] ?? '', body, url.searchParams, match[2] ?? '')
         save()
+        if (result instanceof Response) return result // a stream, such as an AI rewrite
         return result === undefined ? new Response(null, { status: method === 'DELETE' ? 204 : 202 }) : Response.json(result, { status: method === 'POST' && /\/(posts|media)$|duplicate$/.test(path) ? 201 : 200 })
       }
       throw notFound()

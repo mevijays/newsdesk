@@ -138,6 +138,9 @@ func (e *Engine) prepare(ctx context.Context, s *site, cred core.Credentials, pl
 	}
 	want := core.RemotePost{Title: st.Title, Content: content, Excerpt: st.Excerpt, Slug: st.Slug, FeaturedMedia: uploaded[st.FeaturedMediaID].ID,
 		Categories: slices.Clone(st.Categories), Tags: tags, Format: format(st.Format), Sticky: st.Sticky}
+	if e.companionOn(ctx, s) {
+		want.SEO = cloneSEO(st.SEO)
+	}
 	want.Status, want.Date = desired(pl.Status, pl.ScheduledAt)
 	return want, nil
 }
@@ -222,6 +225,9 @@ func plan(r, want core.RemotePost, sent map[field]bool) (w core.PostWrite, final
 	if diff(fSticky) {
 		w.Sticky = &want.Sticky
 	}
+	if diff(fSEO) {
+		w.SEO = cloneSEO(want.SEO)
+	}
 	if isDraftSlug(r.Slug) && want.Status != core.StatusDraft {
 		return w, false
 	}
@@ -274,13 +280,21 @@ func applied(r core.RemotePost, w core.PostWrite) core.RemotePost {
 	if w.Sticky != nil {
 		r.Sticky = *w.Sticky
 	}
+	if w.SEO != nil {
+		seo := *w.SEO
+		seo.Plugin = ""
+		if r.SEO != nil {
+			seo.Plugin = r.SEO.Plugin
+		}
+		r.SEO = &seo
+	}
 	return r
 }
 
 func markSent(sent map[field]bool, w core.PostWrite) {
 	for f, set := range map[field]bool{fTitle: w.Title != nil, fContent: w.Content != nil, fExcerpt: w.Excerpt != nil,
 		fSlug: w.Slug != nil, fFeatured: w.FeaturedMedia != nil, fCategories: w.Categories != nil, fTags: w.Tags != nil,
-		fFormat: w.Format != nil, fSticky: w.Sticky != nil} {
+		fFormat: w.Format != nil, fSticky: w.Sticky != nil, fSEO: w.SEO != nil} {
 		sent[f] = sent[f] || set
 	}
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
+import { useStoryAI } from '../../ai/useStoryAI'
 import { errorText } from '../../api/client'
 import { imageUrl, media } from '../../api/media'
 import { stories } from '../../api/stories'
@@ -9,6 +10,7 @@ import { can } from '../../lib/abilities'
 import { cx } from '../../lib/cx'
 import { useImagePicker } from '../../media/picker'
 import { useFocusMode } from '../../shell/layout'
+import { useApp } from '../../state/app'
 import { useProfile } from '../../state/profile'
 import { useLive } from '../../state/sync'
 import { Button, Icon, IconButton, Menu, Modal, useToast } from '../../ui'
@@ -55,6 +57,9 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
   useEffect(() => void (document.title = `${headline(fields.title)} · NewsDesk`), [fields.title])
   const title = useRef<HTMLTextAreaElement>(null)
   const readOnly = !canEditStory(profile.user, post) || post.status === 'trash'
+  const { settings } = useApp()
+  // AI stays out of sight until the publisher has set up an endpoint.
+  const assistant = useStoryAI({ saver, editor, title, postId: post.id, fields, enabled: !!settings.aiBaseUrl && !readOnly })
   const featured = useLive(
     async (signal) => (fields.featuredMediaId ? media.get(fields.featuredMediaId, { signal }).catch(() => null) : null),
     [fields.featuredMediaId],
@@ -176,6 +181,17 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
         <span className="text-sm whitespace-nowrap text-faint max-xl:hidden">
           {stats.words.toLocaleString()} words{stats.readingMinutes ? `, ${stats.readingMinutes} min read` : ''}
         </span>
+        {assistant.menu.length > 0 && (
+          <Menu
+            align="end"
+            trigger={(props) => (
+              <button {...props} className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2.5 text-soft hover:bg-sunken hover:text-ink">
+                <Icon name="magic" /> <span className="max-sm:sr-only">AI</span>
+              </button>
+            )}
+            items={assistant.menu}
+          />
+        )}
         <IconButton icon="eye" label="Preview" onClick={() => setDialog('preview')} />
         {!focus && <IconButton icon="sliders" label="Story details" aria-expanded={panel} onClick={() => setPanel(true)} className="lg:hidden" />}
         <IconButton icon={focus ? 'compress' : 'expand'} label={focus ? 'Leave focus mode' : 'Focus mode'} aria-pressed={focus} onClick={() => setFocus(!focus)} />
@@ -223,7 +239,7 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
             onImages={insertImages}
           />
           <QueueBanner saver={saver} post={post} profile={profile} />
-          {readOnly && post.status !== 'trash' && (
+          {readOnly && post.status !== 'trash' && post.syncIssue?.code !== 'no_edit_capability' && (
             <p className="mb-4 rounded-lg bg-sunken p-4 text-soft">Your account may read this story but not change it on this site.</p>
           )}
           <h1 ref={heading} tabIndex={-1} className="sr-only">
@@ -256,7 +272,10 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
               ref={editor}
               content={reopened?.loadKey === load.key ? reopened.content : load.content}
               loadKey={`${post.id}:${load.key}:${reopened?.round ?? 0}`}
-              onChange={onTextChange}
+              onChange={() => {
+                onTextChange()
+                assistant.textChanged()
+              }}
               host={host}
               readOnly={readOnly}
               lang={languageTag(fields.meta.language, fields.title)}
@@ -264,7 +283,8 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
             />
           </EditorGuard>
         </div>
-        {!focus && (
+        {assistant.panel(!focus)}
+        {!focus && !assistant.reviewOpen && (
           <aside aria-label="Story details" className="hidden self-start lg:sticky lg:top-20 lg:block lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
             <SidePanel {...panelProps} />
           </aside>
@@ -316,6 +336,7 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
           </div>
         </Modal>
       )}
+      {assistant.dialog}
       <ClashDialog saver={saver} />
       {pickerDialog}
     </div>

@@ -550,3 +550,40 @@ func TestStatusChangedOnTheSiteStaysWithWarning(t *testing.T) {
 		}
 	})
 }
+
+// A contributor may not edit their story once the desk publishes it, and
+// WordPress then leaves it out of the lists the engine reads. The writer must
+// still learn that it went live.
+func TestWriterLearnsTheDeskPublishedTheirStory(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t, "contributor")
+		p := w.newPost("Relief camp", para("300 people"))
+		w.submit(p.ID, core.StatusPending, nil)
+		w.run()
+		p = w.get(p.ID)
+		if p.RemoteStatus != core.StatusPending {
+			t.Fatalf("not sent for review: %s %+v", p.RemoteStatus, p.SyncIssue)
+		}
+		w.site.edit(p.WPID, func(r *core.RemotePost) { // the desk edits and publishes
+			r.Status, r.Content = core.StatusPublish, para("300 people, 120 children")
+		})
+		w.engine().SyncNow(w.prof.ID)
+		w.run()
+		got := w.get(p.ID)
+		if got.RemoteStatus != core.StatusPublish || got.Status != core.StatusPublish || got.PublishedAt == nil || got.Link == "" {
+			t.Fatalf("status not followed: %s/%s published %v", got.Status, got.RemoteStatus, got.PublishedAt)
+		}
+		if got.SyncIssue == nil || got.SyncIssue.Code != core.IssueNoWrite || got.SyncIssue.Severity != "warning" {
+			t.Fatalf("issue %+v", got.SyncIssue)
+		}
+		if got.Content != para("300 people") || got.SyncState != core.SyncSynced {
+			t.Fatalf("text or state changed: %s %q", got.SyncState, got.Content)
+		}
+		rev := got.Revision
+		w.engine().SyncNow(w.prof.ID) // nothing new: nothing written
+		w.run()
+		if again := w.get(p.ID); again.Revision != rev || again.UpdatedAt != got.UpdatedAt {
+			t.Fatalf("rewritten without a change")
+		}
+	})
+}

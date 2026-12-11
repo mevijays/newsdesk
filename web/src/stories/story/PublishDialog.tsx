@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { mediaFile } from '../../api/media'
 import type { Media, Profile, Term } from '../../api/types'
 import { formatSite, fromSiteInput, localTimeIfDifferent, quickTimes, toSiteInput, zoneName } from '../../lib/siteTime'
@@ -17,6 +17,10 @@ interface Props {
   scheduledAt: string | null
   onClose: () => void
   onConfirm: (scheduledAt: string | null) => Promise<void>
+  /** For other uses, such as approving: the dialog's title, the confirming button and more fields. */
+  title?: string
+  confirmLabel?: string
+  children?: ReactNode
 }
 
 /** What is missing before readers see the story. None of it stops publishing. */
@@ -32,7 +36,7 @@ export function warnings(fields: Fields, featured: Media | null): string[] {
 }
 
 /** Confirms publishing or scheduling with a short summary, and picks the time on the site's clock. */
-export function PublishDialog({ move, fields, profile, categories, featured, scheduledAt, onClose, onConfirm }: Props) {
+export function PublishDialog({ move, fields, profile, categories, featured, scheduledAt, onClose, onConfirm, title, confirmLabel, children }: Props) {
   const quick = quickTimes(profile)
   const [value, setValue] = useState(() =>
     scheduledAt && Date.parse(scheduledAt) > Date.now() ? toSiteInput(scheduledAt, profile) : (quick.find((q) => q.label === 'Tomorrow 6:00') ?? quick[0])?.value ?? '',
@@ -59,13 +63,13 @@ export function PublishDialog({ move, fields, profile, categories, featured, sch
   const verb = move.pickTime ? 'Schedule' : move.status === 'publish' ? 'Publish' : move.label
   return (
     <Dialog
-      title={move.pickTime ? 'Schedule this story' : 'Publish this story?'}
+      title={title ?? (move.pickTime ? 'Schedule this story' : 'Publish this story?')}
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Not yet</Button>
           <Button variant="primary" data-autofocus={!move.pickTime || undefined} busy={busy} disabled={!!problem} onClick={confirm}>
-            {verb}
+            {confirmLabel ?? verb}
           </Button>
         </>
       }
@@ -112,6 +116,8 @@ export function PublishDialog({ move, fields, profile, categories, featured, sch
           <p className="mt-2 text-sm text-faint">The site publishes it at this time, even when this computer is off.</p>
         </fieldset>
       )}
+
+      {children}
 
       {warn.length > 0 && (
         <div className="mt-5 rounded-md bg-warn-wash p-3">

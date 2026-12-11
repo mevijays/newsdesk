@@ -328,7 +328,10 @@ func TestLiveSync(t *testing.T) {
 					t.Fatal(err)
 				}
 				w.edit(p.ID, func(p *core.Post) { p.Content = para("the reporter's text") })
-				w.submit(p.ID, core.StatusPublish, nil)
+				// A pull in between may find the conflict first; then Submit refuses.
+				if _, err := w.eng.Submit(context.Background(), p.ID, core.SubmitRequest{Revision: w.get(p.ID).Revision, Status: core.StatusPublish}); err != nil && codeOf(err) != core.IssueConflict {
+					t.Fatal(err)
+				}
 				p = w.wait(p.ID)
 				if p.SyncState != core.SyncConflict || p.Theirs == nil || !strings.Contains(p.Theirs.Content, "the desk") {
 					t.Fatalf("no conflict: %s %+v", p.SyncState, p.SyncIssue)

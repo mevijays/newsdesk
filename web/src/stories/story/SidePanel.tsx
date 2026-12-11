@@ -1,4 +1,6 @@
 import type { Media, Profile, Term } from '../../api/types'
+import { SEOSection } from '../../companion/SEOSection'
+import { seoOf } from '../../companion/seo'
 import { can } from '../../lib/abilities'
 import { formatSite, localTimeIfDifferent, zoneName } from '../../lib/siteTime'
 import { Badge, Button, Field, Icon, Select, StatusDot, Switch } from '../../ui'
@@ -96,6 +98,11 @@ export function SidePanel({ post, fields, profile, categories, tags, featured, r
           />
         </Field>
       </PanelSection>
+      {profile.hasCompanion && (
+        <PanelSection title="Search engines (SEO)" defaultOpen={hasSEO(fields)}>
+          <SEOSection meta={fields.meta} headline={fields.title} readOnly={readOnly} onChange={(meta) => onChange({ meta })} />
+        </PanelSection>
+      )}
       <PanelSection title="Web address" defaultOpen={false}>
         <SlugField slug={fields.slug} title={fields.title} link={post.link} readOnly={readOnly} onChange={(slug) => onChange({ slug })} />
       </PanelSection>
@@ -111,4 +118,9 @@ export function SidePanel({ post, fields, profile, categories, tags, featured, r
       </div>
     </div>
   )
+}
+
+const hasSEO = (fields: Fields) => {
+  const seo = seoOf(fields.meta)
+  return !!(seo.title || seo.description || seo.focusKeyword)
 }

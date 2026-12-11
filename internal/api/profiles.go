@@ -231,6 +231,7 @@ func (s *server) refreshProfile(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	version, _ := s.WordPress.SiteVersion(ctx, creds) // not every account may see it
+	companion, companionKnown := s.hasCompanion(ctx, creds)
 
 	p, err = s.updateProfile(ctx, id, func(p *core.Profile) {
 		if user.Username == "" {
@@ -244,11 +245,29 @@ func (s *server) refreshProfile(w http.ResponseWriter, r *http.Request) error {
 		if version != "" {
 			p.WPVersion = version
 		}
+		if companionKnown {
+			p.HasCompanion = companion
+		}
 	})
 	if err != nil {
 		return err
 	}
 	return writeJSON(w, http.StatusOK, p)
+}
+
+// hasCompanion asks the NewsDesk plugin itself, signed in, because some sites
+// hide the list of REST namespaces that Check reads. known is false when the
+// answer says nothing either way.
+func (s *server) hasCompanion(ctx context.Context, c core.Credentials) (has, known bool) {
+	_, err := s.WordPress.CompanionSite(ctx, c)
+	var ie *core.IssueError
+	switch {
+	case err == nil:
+		return true, true
+	case errors.As(err, &ie) && ie.Issue.Code == core.IssueNoCompanion:
+		return false, true
+	}
+	return false, false
 }
 
 // needsReconnect marks the profile unless its password was replaced meanwhile.

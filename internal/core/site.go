@@ -39,6 +39,9 @@ type CompanionSite struct {
 	PHPVersion string          `json:"phpVersion"`
 	Plugins    []SiteComponent `json:"plugins"`
 	Themes     []SiteComponent `json:"themes"`
+	// UpdatesCheckedAt is the oldest of WordPress's last update checks for core,
+	// plugins and themes; nil when one never ran. Update fields are only as fresh.
+	UpdatesCheckedAt *time.Time `json:"updatesCheckedAt"`
 	// Features the plugin offers this account: notes, lock, seo, users, health, writer_role.
 	Features []string `json:"features"`
 }

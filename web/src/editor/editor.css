@@ -453,6 +453,29 @@ img.ProseMirror-separator {
   box-shadow: 0 0 0 2px var(--color-accent);
 }
 
+/* AI suggestions: an underline that does not hide the text, in a colour per kind, and the shape repeats it. */
+.nd-suggest {
+  text-decoration: underline wavy var(--color-warn);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  background: color-mix(in srgb, var(--color-warn-wash) 60%, transparent);
+  border-radius: 2px;
+}
+.nd-suggest-grammar,
+.nd-suggest-clarity,
+.nd-suggest-style {
+  text-decoration-style: dashed;
+  text-decoration-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent-wash) 60%, transparent);
+}
+.nd-suggest-current {
+  box-shadow: 0 0 0 2px var(--color-accent);
+  background: var(--color-accent-wash);
+}
+.nd-rewrite-target {
+  background: var(--color-accent-wash);
+}
+
 .nd-dropcursor {
   background: var(--color-accent) !important;
 }

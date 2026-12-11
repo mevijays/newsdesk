@@ -17,6 +17,9 @@ func (e *Engine) translate(ctx context.Context, s *site, st story, status string
 	r := core.RemotePost{Title: st.Title, Excerpt: st.Excerpt, Slug: st.Slug, Format: format(st.Format), Sticky: st.Sticky,
 		Categories: slices.Clone(st.Categories), Tags: s.terms.ids(st.Tags)}
 	r.Status, r.Date = desired(status, scheduled)
+	if e.companionOn(ctx, s) {
+		r.SEO = cloneSEO(st.SEO)
+	}
 	uploaded := map[string]core.RemoteMedia{}
 	for _, id := range core.MediaRefs(st.Content) {
 		if m, err := e.store.GetMedia(ctx, id); err == nil && m.WPID > 0 && m.RemoteURL != "" {
@@ -31,6 +34,13 @@ func (e *Engine) translate(ctx context.Context, s *site, st story, status string
 		}
 	}
 	return r
+}
+
+// companionOn tells whether SEO fields go to the site: only to sites where the
+// profile found the companion plugin.
+func (e *Engine) companionOn(ctx context.Context, s *site) bool {
+	p, err := e.store.GetProfile(ctx, s.id)
+	return err == nil && p.HasCompanion
 }
 
 func (e *Engine) local(ctx context.Context, s *site, p core.Post) core.RemotePost {
@@ -63,6 +73,17 @@ func (e *Engine) takeText(ctx context.Context, s *site, p *core.Post, r core.Rem
 		p.Slug, changed = baseSlug(r.Slug), true
 	}
 	set(fFormat, func() { p.Format = format(r.Format) })
+	if in(fSEO) && r.SEO != nil && e.companionOn(ctx, s) {
+		// Also records which SEO plugin the site has, for the editor to show. A
+		// site without one keeps no text, so the writer's stays.
+		seo, next := seoOf(p.Meta), cloneSEO(r.SEO)
+		if next.Plugin == seoNone && seo != nil {
+			next = &core.SEOFields{Plugin: seoNone, Title: seo.Title, Description: seo.Description, FocusKeyword: seo.FocusKeyword}
+		}
+		if seo == nil || *seo != *next {
+			p.Meta, changed = withSEO(p.Meta, next), true
+		}
+	}
 	set(fSticky, func() { p.Sticky = r.Sticky })
 	if in(fCategories) && !sameSet(cur.Categories, r.Categories) {
 		p.Categories, changed = slices.Clone(r.Categories), true

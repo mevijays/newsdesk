@@ -17,7 +17,8 @@ import (
 const (
 	postsPath  = "wp/v2/posts"
 	gmtLayout  = "2006-01-02T15:04:05"
-	postFields = "id,title,content,excerpt,slug,status,date_gmt,modified_gmt,author,featured_media,categories,tags,format,sticky,link"
+	postFields = "id,title,content,excerpt,slug,status,date_gmt,modified_gmt,author,featured_media,categories,tags,format,sticky,link," + seoField
+	seoField   = "newsdesk_seo" // added by the companion plugin
 )
 
 type rawText struct {
@@ -47,6 +48,12 @@ type wirePost struct {
 	Format        string  `json:"format"`
 	Sticky        bool    `json:"sticky"`
 	Link          string  `json:"link"`
+	SEO           *struct {
+		Plugin       string `json:"plugin"`
+		Title        string `json:"title"`
+		Description  string `json:"description"`
+		FocusKeyword string `json:"focusKeyword"`
+	} `json:"newsdesk_seo"`
 }
 
 func (w wirePost) post() (core.RemotePost, error) {
@@ -57,11 +64,15 @@ func (w wirePost) post() (core.RemotePost, error) {
 		// Treating this as empty text could wipe the story on the next save.
 		return core.RemotePost{}, fmt.Errorf("the site did not send the editable text of post %d", w.ID)
 	}
+	var seo *core.SEOFields
+	if w.SEO != nil {
+		seo = &core.SEOFields{Plugin: w.SEO.Plugin, Title: w.SEO.Title, Description: w.SEO.Description, FocusKeyword: w.SEO.FocusKeyword}
+	}
 	return core.RemotePost{
 		ID: w.ID, Title: w.Title.text(), Content: w.Content.text(), Excerpt: w.Excerpt.text(),
 		Slug: decodeSlug(w.Slug), Status: w.Status, Date: parseGMT(w.DateGMT), Modified: parseGMT(w.ModifiedGMT),
 		AuthorID: w.Author, FeaturedMedia: w.FeaturedMedia, Categories: w.Categories, Tags: w.Tags,
-		Format: w.Format, Sticky: w.Sticky, Link: w.Link,
+		Format: w.Format, Sticky: w.Sticky, Link: w.Link, SEO: seo,
 	}, nil
 }
 
@@ -180,6 +191,24 @@ func (c *Client) GetPost(ctx context.Context, cred core.Credentials, id int64) (
 	return c.post(ctx, cred, http.MethodGet, postPath(id), nil)
 }
 
+// GetPostReadOnly returns the part of a post an account may read but not edit.
+// WordPress leaves such posts out of lists in the editable form, so this is how a
+// writer learns that the desk published their story.
+func (c *Client) GetPostReadOnly(ctx context.Context, cred core.Credentials, id int64) (core.RemotePost, error) {
+	var w wirePost
+	if _, err := c.call(ctx, cred, http.MethodGet, postPath(id), url.Values{"context": {"view"}}, nil, &w); err != nil {
+		return core.RemotePost{}, err
+	}
+	if w.ID == 0 {
+		return core.RemotePost{}, errors.New("the site sent an answer without a post")
+	}
+	return core.RemotePost{
+		ID: w.ID, Slug: decodeSlug(w.Slug), Status: w.Status, Date: parseGMT(w.DateGMT), Modified: parseGMT(w.ModifiedGMT),
+		AuthorID: w.Author, FeaturedMedia: w.FeaturedMedia, Categories: w.Categories, Tags: w.Tags,
+		Format: w.Format, Sticky: w.Sticky, Link: w.Link, ReadOnly: true,
+	}, nil
+}
+
 // CreatePost is never repeated automatically: after core.ErrOffline the post may exist.
 func (c *Client) CreatePost(ctx context.Context, cred core.Credentials, w core.PostWrite) (core.RemotePost, error) {
 	return c.post(ctx, cred, http.MethodPost, postsPath, fields(w))
@@ -243,6 +272,9 @@ func fields(w core.PostWrite) map[string]any {
 		if *w.Format == "" {
 			m["format"] = "standard"
 		}
+	}
+	if w.SEO != nil { // the plugin field is chosen by the site
+		m[seoField] = map[string]string{"title": w.SEO.Title, "description": w.SEO.Description, "focusKeyword": w.SEO.FocusKeyword}
 	}
 	for k, ids := range map[string]*[]int64{"categories": w.Categories, "tags": w.Tags} {
 		if ids != nil {

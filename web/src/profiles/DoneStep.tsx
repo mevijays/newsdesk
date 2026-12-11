@@ -4,6 +4,7 @@ import type { Profile } from '../api/types'
 import { siteAddress } from '../lib/text'
 import { useApp } from '../state/app'
 import { Avatar, Button } from '../ui'
+import { CompanionPanel } from '../companion/CompanionPanel'
 import { AbilityList } from './AbilityList'
 import { StepBody } from './FlowParts'
 import { ProfileFields, useProfileDraft } from './ProfileFields'
@@ -44,7 +45,9 @@ export function DoneStep({ profile, reconnected }: { profile: Profile; reconnect
           </p>
         </div>
         <h2 className="mb-2 font-semibold">What you can do on this site</h2>
-        <AbilityList user={profile.user} />
+        <AbilityList user={profile.user} hasCompanion={profile.hasCompanion} />
+        <h2 className="mt-5 mb-2 font-semibold">NewsDesk plugin on the site</h2>
+        <CompanionPanel profile={profile} />
       </div>
       <form onSubmit={finish} noValidate className="space-y-6 pt-2">
         {!reconnected && <ProfileFields draft={draft} />}

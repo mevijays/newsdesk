@@ -17,6 +17,10 @@ export function issueActions(issue: Issue): IssueAction[] {
       return ['images', 'retry']
     case 'no_publish_capability':
       return ['review']
+    case 'no_edit_capability':
+      // A warning: the desk published or scheduled the story, and the account may
+      // no longer edit it. Trying again cannot change that.
+      return issue.severity === 'warning' ? [] : ['retry']
     default:
       return ['retry']
   }

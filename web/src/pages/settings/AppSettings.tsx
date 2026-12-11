@@ -1,6 +1,7 @@
 import { useApp } from '../../state/app'
 import { Button, Card, RadioGroup, Switch, type Choice } from '../../ui'
 import type { Settings } from '../../api/types'
+import { AISettings } from './AISettings'
 
 const themes: Choice<Settings['theme']>[] = [
   { value: 'system', label: 'Same as this computer' },
@@ -28,6 +29,7 @@ export function AppSettings() {
           onChange={(missedSchedule) => changeSettings({ missedSchedule })}
         />
       </Card>
+      <AISettings />
       <Card title="This computer">
         <div className="space-y-6">
           <Switch

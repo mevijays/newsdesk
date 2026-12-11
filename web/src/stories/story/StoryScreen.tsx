@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, APP_STOPPED, errorText } from '../../api/client'
 import { stories } from '../../api/stories'
+import { LockNotice } from '../../companion/LockNotice'
+import { useEditLock } from '../../companion/useEditLock'
 import { Page } from '../../shell/Page'
 import { useProfile } from '../../state/profile'
 import { Button, EmptyState, Skeleton } from '../../ui'
@@ -18,6 +20,7 @@ export default function StoryScreen() {
   const [saver, setSaver] = useState<StorySaver | null>(() => openSaver(storyId) ?? null)
   const [error, setError] = useState<unknown>(null)
   const [round, setRound] = useState(0)
+  const lock = useEditLock(storyId, profile)
 
   useEffect(() => {
     const open = openSaver(storyId)
@@ -57,5 +60,10 @@ export default function StoryScreen() {
         <Skeleton className="h-96" />
       </div>
     )
-  return <StoryWorkspace key={saver.rescueKey} saver={saver} />
+  return (
+    <>
+      <LockNotice lock={lock} />
+      <StoryWorkspace key={saver.rescueKey} saver={saver} />
+    </>
+  )
 }

@@ -36,6 +36,14 @@ func (e *Engine) Submit(ctx context.Context, postID string, r core.SubmitRequest
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// A pull may have found a conflict since the post was read; conflicts are
+	// only set under s.mu, so this copy is current.
+	if post, err = e.store.GetPost(ctx, postID); err != nil {
+		return post, err
+	}
+	if post.SyncState == core.SyncConflict {
+		return post, refuse(issueConflict(nil))
+	}
 	if err := e.keepVersion(ctx, post.ID, post.Title, post.Content, "before_sync"); err != nil {
 		return post, err
 	}

@@ -37,6 +37,7 @@ type fakeWP struct {
 	noCron         bool          // scheduled posts stay scheduled until cron runs
 	down           bool          // every call fails as offline
 	localSkew      time.Duration // the engine's clock minus the true time
+	seo            string        // SEO plugin behind the companion: "" without the companion, "none", "yoast"
 
 	// fault is asked before each call. It may return cutBefore or cutAfter (the
 	// connection breaks before or after the site acts) or killBefore, killAfter.
@@ -158,7 +159,18 @@ func (f *fakeWP) cronLocked() {
 	}
 }
 
-func canEdit(u *fakeUser, p *fakePost) bool { return p.AuthorID == u.id || u.caps["edit_others_posts"] }
+// canEdit is WordPress's edit_post: a contributor may not edit their own story
+// once it is published or scheduled.
+func canEdit(u *fakeUser, p *fakePost) bool {
+	if p.AuthorID != u.id {
+		return u.caps["edit_others_posts"]
+	}
+	switch p.Status {
+	case core.StatusPublish, core.StatusFuture, core.StatusPrivate:
+		return u.caps["edit_published_posts"]
+	}
+	return true
+}
 
 func (f *fakeWP) visible(u *fakeUser, p *fakePost) core.RemotePost {
 	r := p.RemotePost
@@ -167,6 +179,14 @@ func (f *fakeWP) visible(u *fakeUser, p *fakePost) core.RemotePost {
 		r.Date = r.Modified
 	}
 	r.Link = fmt.Sprintf("https://site.test/?p=%d", p.ID)
+	r.SEO = nil
+	if f.seo != "" {
+		v := core.SEOFields{Plugin: f.seo}
+		if f.seo != seoNone && p.SEO != nil {
+			v.Title, v.Description, v.FocusKeyword = p.SEO.Title, p.SEO.Description, p.SEO.FocusKeyword
+		}
+		r.SEO = &v
+	}
 	return r
 }
 
@@ -188,7 +208,7 @@ func (f *fakeWP) ListPosts(ctx context.Context, c core.Credentials, q core.Remot
 				!q.ModifiedAfter.IsZero() && !p.Modified.After(q.ModifiedAfter.Truncate(time.Second)),
 				!q.ModifiedBefore.IsZero() && !p.Modified.Truncate(time.Second).Before(q.ModifiedBefore),
 				q.Search != "" && !strings.Contains(p.Title+p.Content, q.Search),
-				p.Status != core.StatusPublish && !canEdit(u, p) && u.caps["edit_others_posts"]:
+				!canEdit(u, p): // the editable form leaves out what the account may not edit
 				continue
 			}
 			all = append(all, p)
@@ -229,6 +249,20 @@ func (f *fakeWP) GetPost(ctx context.Context, c core.Credentials, id int64) (r c
 			return apiErr(403, "rest_forbidden_context")
 		}
 		r = f.visible(u, p)
+		return nil
+	})
+	return r, err
+}
+
+func (f *fakeWP) GetPostReadOnly(ctx context.Context, c core.Credentials, id int64) (r core.RemotePost, err error) {
+	err = f.call(ctx, "GetPostReadOnly", c, func(u *fakeUser) error {
+		p := f.posts[id]
+		if p == nil || p.Status != core.StatusPublish && !canEdit(u, p) {
+			return apiErr(404, "rest_post_invalid_id")
+		}
+		v := f.visible(u, p)
+		r = core.RemotePost{ID: v.ID, Slug: v.Slug, Status: v.Status, Date: v.Date, Modified: v.Modified, AuthorID: v.AuthorID,
+			FeaturedMedia: v.FeaturedMedia, Categories: v.Categories, Tags: v.Tags, Format: v.Format, Sticky: v.Sticky, Link: v.Link, ReadOnly: true}
 		return nil
 	})
 	return r, err
@@ -352,6 +386,10 @@ func (f *fakeWP) write(u *fakeUser, p *fakePost, w core.PostWrite, creating bool
 	}
 	if w.Sticky != nil {
 		p.Sticky = *w.Sticky
+	}
+	if w.SEO != nil && f.seo != "" && f.seo != seoNone { // sanitize_text_field
+		clean := func(s string) string { return strings.Join(strings.Fields(tagRE.ReplaceAllString(s, "")), " ") }
+		p.SEO = &core.SEOFields{Title: clean(w.SEO.Title), Description: clean(w.SEO.Description), FocusKeyword: clean(w.SEO.FocusKeyword)}
 	}
 	p.Status = status
 	if creating {

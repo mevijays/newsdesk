@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { errorText } from '../../api/client'
 import { stories } from '../../api/stories'
 import type { Media, Profile, Term } from '../../api/types'
+import { isReviewing } from '../../review/logic'
+import { ReviewDialog, reviewLabels, type ReviewAsk } from '../../review/ReviewDialog'
 import { Button, Dialog, Icon, Menu, useToast } from '../../ui'
 import type { Fields, FullPost } from '../fields'
 import { moves, type Move } from '../publishing'
@@ -41,7 +43,61 @@ export function useSubmit(saver: StorySaver) {
 }
 
 /** The main publishing button that fits the story and the account, and a menu with the other choices. */
-export function PublishControls({ saver, post, fields, profile, categories, featured }: PublishProps) {
+export function PublishControls(props: PublishProps) {
+  return isReviewing(props.profile.user, props.post) ? <ReviewControls {...props} /> : <SendControls {...props} />
+}
+
+/** For a story waiting for this account's review: approve, schedule, return, or keep it waiting with changes. */
+function ReviewControls({ saver, post, fields, profile, categories, featured }: PublishProps) {
+  const submit = useSubmit(saver)
+  const [ask, setAsk] = useState<ReviewAsk | null>(null)
+  const locked = post.syncState === 'conflict'
+  return (
+    <div className="flex">
+      <Button
+        variant="primary"
+        disabled={locked}
+        title={locked ? 'Settle the changes on both sides first' : undefined}
+        onClick={() => setAsk('publish')}
+        className="rounded-e-none"
+      >
+        {reviewLabels.publish}
+      </Button>
+      <Menu
+        align="end"
+        trigger={(p) => (
+          <button
+            {...p}
+            disabled={locked}
+            aria-label="More review choices"
+            className="inline-grid min-h-10 w-9 place-items-center rounded-e-md border-s border-on-accent/30 bg-accent text-on-accent hover:bg-accent-strong disabled:opacity-55"
+          >
+            <Icon name="angle-down" />
+          </button>
+        )}
+        items={[
+          { label: reviewLabels.schedule, onSelect: () => setAsk('schedule') },
+          { label: reviewLabels.return, onSelect: () => setAsk('return') },
+          { label: 'Save my changes, keep it in review', divider: true, onSelect: () => void submit({ status: 'pending', label: 'Update' }) },
+        ]}
+      />
+      {ask && (
+        <ReviewDialog
+          ask={ask}
+          saver={saver}
+          post={post}
+          profile={profile}
+          fields={{ ...fields, content: saver.currentText().content }}
+          categories={categories}
+          featured={featured}
+          onClose={() => setAsk(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+function SendControls({ saver, post, fields, profile, categories, featured }: PublishProps) {
   const submit = useSubmit(saver)
   const [asking, setAsking] = useState<Move | null>(null)
   const [busy, setBusy] = useState(false)

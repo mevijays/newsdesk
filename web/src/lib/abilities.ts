@@ -12,8 +12,18 @@ export interface Ability {
   text: string
 }
 
-/** What this account may do on its site, in the user's words. */
-export function abilities(user: RemoteUser): Ability[] {
+/**
+ * What a writer who cannot upload images should ask for. The NewsDesk plugin
+ * adds a News Writer role: a contributor that may also upload images.
+ */
+export function uploadAdvice(hasCompanion?: boolean): string {
+  return hasCompanion
+    ? 'You cannot upload images. Ask your site administrator to give your account the News Writer role, which can.'
+    : 'You cannot upload images. Ask your site administrator for a role that can, such as News Writer from the NewsDesk Companion plugin.'
+}
+
+/** What this account may do on its site, in the user's words. hasCompanion: the site has the NewsDesk plugin. */
+export function abilities(user: RemoteUser, { hasCompanion }: { hasCompanion?: boolean } = {}): Ability[] {
   if (!can(user, 'edit_posts'))
     return [
       { id: 'write', allowed: false, text: 'This account cannot write stories. Ask your site administrator for access.' },
@@ -26,7 +36,7 @@ export function abilities(user: RemoteUser): Ability[] {
     {
       id: 'upload',
       allowed: upload,
-      text: upload ? 'Upload images' : 'You cannot upload images. Ask your site administrator if you need to.',
+      text: upload ? 'Upload images' : uploadAdvice(hasCompanion),
     },
   ]
   if (canReview(user)) list.push({ id: 'review', allowed: true, text: "Review and approve other people's stories" })

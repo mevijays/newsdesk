@@ -319,8 +319,8 @@ func (s *server) patchPost(w http.ResponseWriter, r *http.Request) error {
 	if in.Reason == "" {
 		in.Reason = "autosave"
 	}
-	if in.Reason != "autosave" && in.Reason != "manual" {
-		return invalid("The reason must be autosave or manual.")
+	if in.Reason != "autosave" && in.Reason != "manual" && in.Reason != "before_ai" {
+		return invalid("The reason must be autosave, manual or before_ai.")
 	}
 	if err := in.check(); err != nil {
 		return err

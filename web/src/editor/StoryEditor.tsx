@@ -12,6 +12,7 @@ import { galleryNode, imageNode } from './media'
 import { BubbleBar, EmbedDialog, EmbedOffer, GalleryBar, ImagePanel, LinkForm, SlashMenu } from './Panels'
 import { schemaExtensions } from './schema'
 import { useUiState } from './state'
+import * as suggest from './suggest'
 import { Toolbar } from './Toolbar'
 import './editor.css'
 
@@ -49,6 +50,7 @@ function Editor({ content, onChange, host, ref, readOnly = false, lang, placehol
       Placeholder.configure({ placeholder: ({ editor: e }) => (e.isEmpty ? placeholder : ''), showOnlyCurrent: false }),
       MenuKeys.configure({ ui: () => uiRef.current }),
       Behaviour.configure({ host: () => hostRef.current, ui: () => uiRef.current }),
+      suggest.Suggestions,
     ],
     [placeholder],
   )
@@ -93,6 +95,19 @@ function Editor({ content, onChange, host, ref, readOnly = false, lang, placehol
       focus: () => editor.commands.focus(),
       insertImages: (items: Media[]) => insertBlock(editor, items.map((m) => imageNode(editor.schema, m))),
       openFind: () => setFinding(true),
+      ai: {
+        readBlocks: () => suggest.readBlocks(editor.view),
+        show: (items) => suggest.showSuggestions(editor.view, items),
+        outdated: (ids) => suggest.outdatedSuggestions(editor.state, ids),
+        apply: (changes) => suggest.applySuggestions(editor.view, changes),
+        drop: (ids) => suggest.dropSuggestions(editor.view, ids),
+        clear: () => suggest.clearSuggestions(editor.view),
+        focus: (id) => suggest.focusSuggestion(editor.view, id),
+        selection: () => suggest.selectionForRewrite(editor.view),
+        story: () => suggest.storyForRewrite(editor.view),
+        replace: (source, text) => suggest.replaceForRewrite(editor.view, source, text),
+        forget: () => suggest.clearTarget(editor.view),
+      },
     }),
     [editor],
   )

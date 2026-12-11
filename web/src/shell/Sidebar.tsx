@@ -1,10 +1,12 @@
 import { NavLink, useNavigate } from 'react-router'
-import { canReview } from '../lib/abilities'
+import { pendingStories } from '../review/api'
+import { isReviewing } from '../review/logic'
+import { can, canReview } from '../lib/abilities'
 import { cx } from '../lib/cx'
 import { siteAddress } from '../lib/text'
 import { useApp } from '../state/app'
 import { useProfile } from '../state/profile'
-import { useSync } from '../state/sync'
+import { useLive, useSync } from '../state/sync'
 import { Avatar, Icon, IconButton, Menu } from '../ui'
 import { Wordmark } from './FrontPage'
 
@@ -27,9 +29,18 @@ interface Props {
 
 export function Sidebar({ collapsed, onToggle, onClose }: Props) {
   const profile = useProfile()
-  const visible = sections.filter((s) => s.path !== 'review' || canReview(profile.user))
+  const reviewer = canReview(profile.user)
+  // Those who cannot approve follow what they sent instead.
+  const visible = sections.flatMap((s) =>
+    s.path !== 'review' ? [s] : reviewer ? [s] : can(profile.user, 'edit_posts') ? [{ ...s, path: 'review?show=sent', label: 'Sent for review' }] : [],
+  )
   const { status } = useSync()
+  const waiting = useLive(
+    async (signal) => (reviewer ? (await pendingStories(profile.id, { signal })).filter((p) => isReviewing(profile.user, p)).length : 0),
+    [profile.id, reviewer],
+  ).data
   const badges: Record<string, { n: number; label: string; tone: string } | undefined> = {
+    review: waiting ? { n: waiting, label: 'waiting for review', tone: 'bg-accent text-on-accent' } : undefined,
     stories: status?.attention ? { n: status.attention, label: 'need your attention', tone: 'bg-danger text-on-danger' } : undefined,
     outbox: status?.queued ? { n: status.queued, label: 'waiting to be sent', tone: 'bg-sunken text-soft' } : undefined,
   }

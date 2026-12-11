@@ -198,3 +198,11 @@ func location(p core.Profile) *time.Location {
 	}
 	return time.FixedZone(fmt.Sprintf("UTC%+g", p.GMTOffset), int(p.GMTOffset*3600))
 }
+
+// warnReadOnly: the site has the story in a state this account may not edit,
+// such as a contributor's story the desk published.
+func warnReadOnly(status string) *core.Issue {
+	return warning(core.IssueNoWrite, "Your account can no longer edit this story",
+		fmt.Sprintf("It is \"%s\" on the site now, and WordPress lets only editors change it. The text here is your last version; the desk may have changed it on the site.", statusName(status)),
+		"Ask an editor if something needs changing.")
+}

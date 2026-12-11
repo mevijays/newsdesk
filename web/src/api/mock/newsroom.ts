@@ -320,7 +320,9 @@ export function newsroom(
     const dir = q.get('asc') === '1' ? 1 : -1
     items = [...items].sort((a, b) => (key(a) < key(b) ? -dir : key(a) > key(b) ? dir : 0))
     const offset = Number(q.get('offset') ?? 0)
-    const limit = Math.min(Number(q.get('limit') ?? 50), 200)
+    const limit = Number(q.get('limit') ?? 50)
+    // As the service: a limit outside 1 to 200 is refused, not cut down.
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Refused(400, 'invalid', 'The parameter "limit" must be a whole number from 1 to 200.')
     return { items: items.slice(offset, offset + limit).map(listItem), total: items.length }
   }
 
@@ -357,6 +359,8 @@ export function newsroom(
     const differs = Object.entries(fields).some(([k, v]) => JSON.stringify(p[k as keyof MockPost]) !== JSON.stringify(v))
     const newest = desk.versions[id]?.[0]
     if (reason === 'autosave' && differs && (!newest || Date.now() - Date.parse(newest.createdAt) > 5 * 60_000)) addVersion(desk, p, 'autosave')
+    // Before AI text is applied: the text as it is now, once.
+    if (reason === 'before_ai' && !(newest?.reason === 'before_ai' && newest.title === p.title && newest.content === p.content)) addVersion(desk, p, 'before_ai')
     if (differs) {
       Object.assign(p, fields, { revision: p.revision + 1, updatedAt: iso(Date.now()), wordCount: countWords(fields.content ?? p.content) })
       if (p.syncState === 'synced') p.syncState = 'dirty'

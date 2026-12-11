@@ -161,9 +161,11 @@ paths:
     patch:
       summary: Save the user's fields
       description: |
-        `revision` is required: the one the change is based on. `reason` is autosave (default) or manual. Any subset of PostFields.
+        `revision` is required: the one the change is based on. `reason` is autosave (default), manual or before_ai. Any subset of PostFields.
         Keeps a history entry for every manual save, and for an autosave when the newest entry is older than 5 minutes.
         The history entry holds the text as it was before this change for autosave, and after it for manual.
+        before_ai is sent, usually without fields, just before AI text is applied: it keeps the text as it was before this
+        change with reason before_ai, unless the newest entry is that same text for that reason.
         Saving never contacts the site.
       requestBody:
         content:
@@ -171,7 +173,7 @@ paths:
             schema:
               allOf:
                 - { $ref: "#/components/schemas/PostFields" }
-                - { type: object, required: [revision], properties: { revision: { type: integer }, reason: { type: string, enum: [autosave, manual] } } }
+                - { type: object, required: [revision], properties: { revision: { type: integer }, reason: { type: string, enum: [autosave, manual, before_ai] } } }
       responses:
         "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Post" } } } }
         "409": { description: "`stale`: changed in another tab or by a sync", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -348,7 +350,7 @@ paths:
       responses: { "200": { content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/RemoteRevision" } } } } } }
   /api/profiles/{id}/health:
     get:
-      summary: "Site software and updates. Query: refresh=1 to read the site now. Offline: the stored copy, or 409 offline."
+      summary: "Site software and updates. Query: refresh=1 to read the site now. Offline: the stored copy, or 503 offline when none is stored."
       responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/SiteHealth" } } } } }
   /api/profiles/{id}/stats:
     get:

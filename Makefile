@@ -2,7 +2,7 @@ VERSION ?= 0.1.0-dev
 LDFLAGS := -s -w -X newsdesk/internal/core.Version=$(VERSION)
 TARGETS := darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
 
-.PHONY: web build build-all test check wp-up wp-seed wp-down dev-web
+.PHONY: web build build-all companion test check wp-up wp-seed wp-down dev-web
 
 web:
 	cd web && npm ci && npm run build
@@ -20,6 +20,12 @@ build-all:
 	  CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS) $$extra" -o bin/newsdesk-$$os-$$arch$$ext ./cmd/newsdesk || exit 1; \
 	  echo "built $$t"; \
 	done
+
+# The WordPress plugin as an upload for Plugins > Add New; the app serves the same files at /api/companion.zip.
+companion:
+	mkdir -p bin
+	rm -f bin/newsdesk-companion.zip
+	cd companion && zip -qrX ../bin/newsdesk-companion.zip newsdesk-companion
 
 test:
 	go test ./...

@@ -1,6 +1,8 @@
 import { Link } from 'react-router'
 import { stories } from '../api/stories'
 import type { Post, PostCounts } from '../api/types'
+import { SignedInCard } from '../health/SignedInCard'
+import { SiteStatsCard } from '../health/SiteStatsCard'
 import { canReview } from '../lib/abilities'
 import { siteWhen, zoneName } from '../lib/siteTime'
 import { AbilityList } from '../profiles/AbilityList'
@@ -36,6 +38,7 @@ export function Dashboard() {
         </Button>
       }
     >
+      <h2 className="mb-2 text-sm font-semibold text-faint">On this computer</h2>
       <ul className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tiles.map((t) => (
           <li key={t.tab}>
@@ -70,6 +73,10 @@ export function Dashboard() {
         </section>
       )}
 
+      <div className="mb-6">
+        <SiteStatsCard />
+      </div>
+
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="space-y-6">
           <Card title="Recently changed">
@@ -83,6 +90,7 @@ export function Dashboard() {
           </Card>
         </div>
         <div className="space-y-6">
+          <SignedInCard />
           {canReview(profile.user) && (
             <Card title="Review queue">
               <p className="text-soft">
@@ -113,7 +121,9 @@ export function Dashboard() {
                 </>
               )}
             </dl>
-            <p className="mt-4 text-sm text-faint">Charts and site health come in a later version.</p>
+            <Link to={`/p/${profile.id}/health`} className="mt-4 inline-block text-accent underline underline-offset-3">
+              Site health: versions and updates
+            </Link>
           </Card>
         </div>
       </div>

@@ -11,6 +11,7 @@ import type { FullPost } from '../fields'
 import { actionLabels, issueActions, type IssueAction } from '../issues'
 import type { SendStatus } from '../publishing'
 import type { StorySaver } from '../saver'
+import { StoryReview } from '../../review/StoryReview'
 import { useSubmit } from './PublishControls'
 
 const pressed: Record<SendStatus, string> = {
@@ -21,8 +22,19 @@ const pressed: Record<SendStatus, string> = {
   private: 'Publish privately',
 }
 
-/** After a submit: what happens next, and a way back. */
-export function QueueBanner({ saver, post, profile }: { saver: StorySaver; post: FullPost; profile: Profile }) {
+type BannerProps = { saver: StorySaver; post: FullPost; profile: Profile }
+
+/** After a submit: what happens next and a way back; and the story's review. */
+export function QueueBanner(props: BannerProps) {
+  return (
+    <>
+      <SendBanner {...props} />
+      <StoryReview {...props} />
+    </>
+  )
+}
+
+function SendBanner({ saver, post, profile }: BannerProps) {
   const online = useOnline()
   const { status } = useSync()
   const toast = useToast()

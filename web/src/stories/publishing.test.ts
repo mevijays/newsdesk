@@ -66,4 +66,8 @@ describe('issue banners', () => {
   ])('%s offers %j', (code, expected) => {
     expect(issueActions(issue(code)).map((a) => actionLabels[a])).toEqual(expected)
   })
+  it('offers nothing when the desk took a story out of the account\'s hands', () => {
+    expect(issueActions({ ...issue('no_edit_capability'), severity: 'warning' })).toEqual([])
+    expect(issueActions(issue('no_edit_capability'))).toEqual(['retry'])
+  })
 })

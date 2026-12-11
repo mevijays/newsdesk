@@ -4,6 +4,9 @@
 
 import type { Ref } from 'react'
 import type { Media } from '../api/types'
+import type { AIBlock, RewriteSource, SuggestionChange, SuggestionMark } from './suggest'
+
+export type { AIBlock, RewriteSource, SuggestionChange, SuggestionMark }
 
 export interface StoryEditorProps {
   /** Block markup. Read on mount and again only when loadKey changes. */
@@ -27,6 +30,29 @@ export interface EditorHandle {
   focus: () => void
   insertImages: (items: Media[]) => void
   openFind: () => void
+  ai: EditorAI
+}
+
+/** What AI review and rewrite need from the editor. Nothing changes the text except apply and replace. */
+export interface EditorAI {
+  /** The text blocks with words, keyed. The keys follow later edits until the next read. */
+  readBlocks: () => AIBlock[]
+  /** Highlights suggestions; returns the ids whose text is no longer there. */
+  show: (items: SuggestionMark[]) => string[]
+  /** Of these ids, those whose highlighted text was changed or removed since. */
+  outdated: (ids: string[]) => string[]
+  /** Applies those still in place, in one undoable step. Returns the ids applied. */
+  apply: (changes: SuggestionChange[]) => string[]
+  drop: (ids: string[]) => void
+  clear: () => void
+  /** Shows a suggestion as the current one; null for none. */
+  focus: (id: string | null) => void
+  /** The selection as text to rewrite, or null when no text is selected. */
+  selection: () => RewriteSource | null
+  story: () => RewriteSource | null
+  /** Replaces what source came from, if it is unchanged, in one undoable step. */
+  replace: (source: RewriteSource, text: string) => boolean
+  forget: () => void
 }
 
 /** What the editor needs from the screen around it. */

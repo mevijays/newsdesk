@@ -176,6 +176,10 @@ type RemotePost struct {
 	// SEO is the SEO plugin's fields through the companion; nil when the site has
 	// no companion or the plugin offers no SEO.
 	SEO *SEOFields `json:"seo,omitempty"`
+	// ReadOnly is set when the account may read the post but no longer edit it,
+	// such as a contributor's story once published. Only the fields from Slug to
+	// Link are filled; Title, Content and Excerpt are empty, not the site's text.
+	ReadOnly bool `json:"readOnly,omitempty"`
 }
 
 // PostWrite holds fields to create or change; nil fields are not sent.
@@ -255,6 +259,8 @@ type WordPress interface {
 
 	ListPosts(ctx context.Context, c Credentials, q RemoteQuery) (posts []RemotePost, total int, err error)
 	GetPost(ctx context.Context, c Credentials, id int64) (RemotePost, error)
+	// GetPostReadOnly reads a post the account may see but not edit (ReadOnly set).
+	GetPostReadOnly(ctx context.Context, c Credentials, id int64) (RemotePost, error)
 	CreatePost(ctx context.Context, c Credentials, w PostWrite) (RemotePost, error)
 	UpdatePost(ctx context.Context, c Credentials, id int64, w PostWrite) (RemotePost, error)
 	TrashPost(ctx context.Context, c Credentials, id int64) error

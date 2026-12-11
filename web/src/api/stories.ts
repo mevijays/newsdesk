@@ -27,7 +27,7 @@ export interface PostQuery {
   offset?: number
 }
 
-export type PostPatch = Partial<PostFields> & { revision: number; reason?: 'autosave' | 'manual' }
+export type PostPatch = Partial<PostFields> & { revision: number; reason?: 'autosave' | 'manual' | 'before_ai' }
 export type Resolution = 'mine' | 'theirs' | 'copy'
 
 /** "?a=1&b=2&b=3", or "" when nothing is set. */

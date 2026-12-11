@@ -21,11 +21,19 @@ type history struct {
 
 // keepVersion adds the history entry that a save calls for: for a manual save
 // the text after it, unless the newest entry holds that text already; for an
-// autosave the text before it, when the newest entry is older than historyGap.
+// autosave the text before it, when the newest entry is older than historyGap;
+// before AI text is applied (before_ai) the text before the save, unless the
+// newest entry is that same text kept for the same reason.
 func (s *server) keepVersion(ctx context.Context, before, after core.Post, reason string) error {
 	now := s.Now().UTC()
 	v := core.PostVersion{PostID: after.ID, Title: after.Title, Content: after.Content, Reason: reason, CreatedAt: now}
-	if reason == "manual" {
+	if reason == "before_ai" {
+		v.Title, v.Content = before.Title, before.Content
+		newest, err := s.newestVersion(ctx, after.ID)
+		if err != nil || v.Title == "" && v.Content == "" || newest != nil && newest.Reason == reason && newest.Title == v.Title && newest.Content == v.Content {
+			return err
+		}
+	} else if reason == "manual" {
 		if newest, err := s.newestVersion(ctx, after.ID); err != nil || newest != nil && newest.Title == v.Title && newest.Content == v.Content {
 			return err
 		}

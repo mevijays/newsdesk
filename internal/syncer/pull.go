@@ -113,6 +113,9 @@ func (e *Engine) pull(ctx context.Context, s *site, prof core.Profile, cred core
 			return err
 		}
 	}
+	if err := e.recheckWaiting(ctx, s, prof); err != nil {
+		return err
+	}
 	if err := e.sweep(ctx, s, prof, cred); err != nil {
 		return err
 	}
@@ -490,6 +493,10 @@ func (e *Engine) sweep(ctx context.Context, s *site, prof core.Profile, cred cor
 		r, err := e.wp.GetPost(ctx, cred, p.WPID)
 		e.note(s, err)
 		switch {
+		case cannotEdit(err):
+			if err := e.readOnly(ctx, s, cred, p.ID, p.WPID); err != nil {
+				return err
+			}
 		case errors.Is(err, core.ErrNotFound):
 			if err := e.vanished(ctx, s, p.ID); err != nil {
 				return err
