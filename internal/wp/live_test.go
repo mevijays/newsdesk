@@ -556,11 +556,16 @@ func TestLiveLibraryAndUsers(t *testing.T) {
 	onLiveSites(t, func(t *testing.T, l live) {
 		ctx, c := t.Context(), l.client
 		for _, user := range []string{"editor", "author", "contributor"} {
-			items, total, err := c.ListMedia(ctx, l.cred(user), "", 1, 4)
-			if err != nil || len(items) != 4 || total < 10 {
+			items, total, err := c.ListMedia(ctx, l.cred(user), "", 1, 40)
+			if err != nil || len(items) < 10 || total < 10 {
 				t.Fatalf("list as %s: %d of %d, %v", user, len(items), total, err)
 			}
-			m := items[0]
+			// Other tests and manual runs add images without texts; the sample ones have them.
+			i := slices.IndexFunc(items, func(m core.RemoteMedia) bool { return m.AltText != "" && m.Caption != "" })
+			if i < 0 {
+				t.Fatalf("as %s: no sample image among %d", user, len(items))
+			}
+			m := items[i]
 			if m.ID == 0 || m.SourceURL == "" || m.ThumbURL == m.SourceURL || m.Width == 0 || m.MIME != "image/jpeg" || m.AltText == "" || m.Caption == "" || m.Date.IsZero() || m.FileName == "" {
 				t.Errorf("as %s: %+v", user, m)
 			}

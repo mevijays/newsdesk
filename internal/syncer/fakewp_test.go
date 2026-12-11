@@ -32,6 +32,7 @@ type fakeWP struct {
 	nextID    int64
 	oldSlugs  map[int64][]string // what WordPress keeps as _wp_old_slug
 	calls     []string
+	lists     int           // ListPosts calls, to order equal modified times differently each time as WordPress does
 	noCron    bool          // scheduled posts stay scheduled until cron runs
 	down      bool          // every call fails as offline
 	localSkew time.Duration // the engine's clock minus the true time
@@ -184,15 +185,24 @@ func (f *fakeWP) ListPosts(ctx context.Context, c core.Credentials, q core.Remot
 			case len(q.Statuses) == 0 && p.Status == core.StatusTrash, len(q.Statuses) > 0 && !slices.Contains(q.Statuses, p.Status),
 				q.Slug != "" && p.Slug != q.Slug, q.AuthorID != 0 && p.AuthorID != q.AuthorID,
 				!q.ModifiedAfter.IsZero() && !p.Modified.After(q.ModifiedAfter.Truncate(time.Second)),
+				!q.ModifiedBefore.IsZero() && !p.Modified.Truncate(time.Second).Before(q.ModifiedBefore),
 				q.Search != "" && !strings.Contains(p.Title+p.Content, q.Search),
 				p.Status != core.StatusPublish && !canEdit(u, p) && u.caps["edit_others_posts"]:
 				continue
 			}
 			all = append(all, p)
 		}
+		f.lists++
+		flip := f.lists%2 == 0
 		slices.SortFunc(all, func(a, b *fakePost) int {
-			if c := b.Modified.Compare(a.Modified); c != 0 {
+			if q.ByID {
+				return int(b.ID - a.ID)
+			}
+			if c := b.Modified.Truncate(time.Second).Compare(a.Modified.Truncate(time.Second)); c != 0 {
 				return c
+			}
+			if flip {
+				return int(a.ID - b.ID)
 			}
 			return int(b.ID - a.ID)
 		})

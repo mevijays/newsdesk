@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"math"
 	"slices"
 	"time"
 
@@ -131,45 +132,81 @@ func (e *Engine) seqNow(s *site) uint64 {
 	return s.seq
 }
 
-// fetch pages through a query, newest first. When posts drop out of the list
-// meanwhile, later pages shift and a post could be missed, so it starts again.
+var errShifted = errors.New("the site's list of stories kept changing")
+
+// fetch returns up to limit posts of a query. When all of them fit, it pages by
+// ID, a stable order. Otherwise it takes the most recently modified, and where
+// two pages meet at the same modified time it also fetches every post of that
+// second by ID: WordPress orders equal times differently on each call, so the
+// pages could overlap and skip posts (bulk edits give many posts one time).
+// When posts drop out of the list meanwhile, later pages shift, so it starts again.
 func (e *Engine) fetch(ctx context.Context, s *site, cred core.Credentials, q core.RemoteQuery, limit int) ([]core.RemotePost, error) {
 	for range 3 {
+		q.ByID = true
+		pages, total, err := e.pages(ctx, s, cred, q, limit, true)
+		if err == nil && total > limit {
+			q.ByID = false
+			pages, _, err = e.pages(ctx, s, cred, q, limit, false)
+		}
 		var out []core.RemotePost
-		first, shrank := -1, false
-		for page := 1; len(out) < limit; page++ {
-			q.Page, q.PerPage = page, pageSize
-			posts, total, err := e.wp.ListPosts(ctx, cred, q)
-			e.note(s, err)
-			if err != nil {
-				return nil, err
+		for i, page := range pages {
+			out = append(out, page...)
+			if q.ByID || err != nil || i+1 == len(pages) || len(page) == 0 || len(pages[i+1]) == 0 {
+				continue
 			}
-			if first < 0 {
-				first = total
-			} else if total < first {
-				shrank = true
-				break
-			}
-			out = append(out, posts...)
-			if page*pageSize >= total {
-				break
-			}
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(pagePause):
+			if t := page[len(page)-1].Modified; t.Equal(pages[i+1][0].Modified) {
+				tie := q
+				tie.ByID, tie.ModifiedAfter, tie.ModifiedBefore = true, t.Add(-time.Second), t.Add(time.Second)
+				var same [][]core.RemotePost
+				if same, _, err = e.pages(ctx, s, cred, tie, math.MaxInt, false); err == nil {
+					out = append(out, slices.Concat(same...)...)
+				}
 			}
 		}
-		if !shrank {
-			seen := map[int64]bool{}
-			return slices.DeleteFunc(out, func(p core.RemotePost) bool {
-				dup := seen[p.ID]
-				seen[p.ID] = true
-				return dup
-			}), nil
+		if errors.Is(err, errShifted) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		seen := map[int64]bool{}
+		return slices.DeleteFunc(out, func(p core.RemotePost) bool {
+			dup := seen[p.ID]
+			seen[p.ID] = true
+			return dup
+		}), nil
+	}
+	return nil, errShifted
+}
+
+// pages lists the pages of q until limit posts or the end. With firstOnly it
+// stops after the first page when the whole list would not fit in limit.
+func (e *Engine) pages(ctx context.Context, s *site, cred core.Credentials, q core.RemoteQuery, limit int, firstOnly bool) ([][]core.RemotePost, int, error) {
+	var out [][]core.RemotePost
+	first, n := -1, 0
+	for page := 1; n < limit; page++ {
+		q.Page, q.PerPage = page, pageSize
+		posts, total, err := e.wp.ListPosts(ctx, cred, q)
+		e.note(s, err)
+		if err != nil {
+			return nil, 0, err
+		}
+		if first < 0 {
+			first = total
+		} else if total < first {
+			return nil, 0, errShifted
+		}
+		out, n = append(out, posts), n+len(posts)
+		if page*pageSize >= total || firstOnly && total > limit {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, 0, ctx.Err()
+		case <-time.After(pagePause):
 		}
 	}
-	return nil, errors.New("the site's list of stories kept changing")
+	return out, first, nil
 }
 
 // applyAll stores what the site sent, oldest first, so that recent stories are

@@ -131,6 +131,12 @@ func (c *Client) ListPosts(ctx context.Context, cred core.Credentials, q core.Re
 	if !q.ModifiedAfter.IsZero() {
 		v.Set("modified_after", q.ModifiedAfter.UTC().Format(time.RFC3339))
 	}
+	if !q.ModifiedBefore.IsZero() {
+		v.Set("modified_before", q.ModifiedBefore.UTC().Format(time.RFC3339))
+	}
+	if q.ByID {
+		v.Set("orderby", "id")
+	}
 	if q.Slug != "" {
 		v.Set("slug", slugText(q.Slug))
 	}

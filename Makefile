@@ -7,10 +7,13 @@ TARGETS := darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
 web:
 	cd web && npm ci && npm run build
 
+# The web pages are embedded, so they are built first; without that the binary keeps old pages.
 build:
+	cd web && npm run build
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/newsdesk ./cmd/newsdesk
 
 build-all:
+	cd web && npm run build
 	@for t in $(TARGETS); do \
 	  os=$${t%/*}; arch=$${t#*/}; ext=; extra=; \
 	  if [ $$os = windows ]; then ext=.exe; extra="-H windowsgui"; fi; \

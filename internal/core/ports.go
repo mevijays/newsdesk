@@ -176,11 +176,17 @@ type PostWrite struct {
 type RemoteQuery struct {
 	Statuses      []string
 	ModifiedAfter time.Time
-	Slug          string
-	Search        string
-	AuthorID      int64 // 0 means anyone
-	Page          int   // from 1
-	PerPage       int   // max 100
+	// ModifiedBefore and ModifiedAfter are exclusive, to the second.
+	ModifiedBefore time.Time
+	// ByID lists the newest ID first, a stable order. Otherwise the most recently
+	// modified come first, and WordPress orders equal times differently from call
+	// to call, so paging can skip posts that share a time.
+	ByID     bool
+	Slug     string
+	Search   string
+	AuthorID int64 // 0 means anyone
+	Page     int   // from 1
+	PerPage  int   // max 100
 }
 
 // RemoteMedia is an attachment in the site's library. Upload and slug lookup may

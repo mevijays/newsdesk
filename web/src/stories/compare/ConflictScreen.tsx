@@ -78,7 +78,7 @@ export default function ConflictScreen() {
             You changed this story on this computer ({whenUsed(c.mine.updatedAt)}), and someone changed it on the site ({siteWhen(c.theirs.modified, profile)}). Nothing has
             been sent or thrown away yet. Look at both, then choose.
           </p>
-          <Fields conflict={c} names={(ids) => ids.map((id) => categories.find((t) => t.term.wpId === id)?.term.name ?? `#${id}`).join(', ') || 'None'} />
+          <Fields conflict={c} names={(ids) => ids.map((id) => categories.find((t) => t.term.wpId === id)?.term.name ?? `#${id}`).sort((a, b) => a.localeCompare(b)).join(', ') || 'None'} />
           <div className="my-4 flex items-center gap-3">
             <RadioGroup
               inline
