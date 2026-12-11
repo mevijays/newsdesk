@@ -3,8 +3,11 @@ import type { Issue, Profile, RemoteUser, Settings, SiteCheck } from '../types'
 const caps = (...names: string[]) => Object.fromEntries(['read', ...names].map((n) => [n, true]))
 
 export const writerCaps = caps('edit_posts', 'delete_posts')
-export const authorCaps = caps('edit_posts', 'publish_posts', 'upload_files')
-export const editorCaps = caps('edit_posts', 'publish_posts', 'upload_files', 'edit_others_posts', 'moderate_comments')
+export const authorCaps = caps('edit_posts', 'publish_posts', 'upload_files', 'edit_published_posts', 'delete_posts', 'delete_published_posts')
+export const editorCaps = caps(
+  'edit_posts', 'publish_posts', 'upload_files', 'edit_published_posts', 'delete_posts', 'delete_published_posts',
+  'edit_others_posts', 'delete_others_posts', 'edit_private_posts', 'moderate_comments', 'manage_categories',
+)
 
 const issue = (code: string, severity: Issue['severity'], title: string, detail: string, fix: string): Issue => ({
   code,

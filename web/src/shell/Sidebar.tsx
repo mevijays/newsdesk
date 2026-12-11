@@ -4,6 +4,7 @@ import { cx } from '../lib/cx'
 import { siteAddress } from '../lib/text'
 import { useApp } from '../state/app'
 import { useProfile } from '../state/profile'
+import { useSync } from '../state/sync'
 import { Avatar, Icon, IconButton, Menu } from '../ui'
 import { Wordmark } from './FrontPage'
 
@@ -27,6 +28,11 @@ interface Props {
 export function Sidebar({ collapsed, onToggle, onClose }: Props) {
   const profile = useProfile()
   const visible = sections.filter((s) => s.path !== 'review' || canReview(profile.user))
+  const { status } = useSync()
+  const badges: Record<string, { n: number; label: string; tone: string } | undefined> = {
+    stories: status?.attention ? { n: status.attention, label: 'need your attention', tone: 'bg-danger text-on-danger' } : undefined,
+    outbox: status?.queued ? { n: status.queued, label: 'waiting to be sent', tone: 'bg-sunken text-soft' } : undefined,
+  }
   return (
     <div className="flex h-full flex-col gap-4 p-3">
       <div className="flex min-h-10 items-center justify-between">
@@ -56,8 +62,17 @@ export function Sidebar({ collapsed, onToggle, onClose }: Props) {
                   )
                 }
               >
-                <Icon name={s.icon} />
-                <span className={collapsed ? 'sr-only' : undefined}>{s.label}</span>
+                <span className="relative">
+                  <Icon name={s.icon} />
+                  {collapsed && badges[s.path] && <span aria-hidden="true" className="absolute -end-1 -top-1 size-2 rounded-full bg-danger" />}
+                </span>
+                <span className={collapsed ? 'sr-only' : 'flex-1'}>{s.label}</span>
+                {badges[s.path] && (
+                  <span className={cx('rounded-full px-2 text-xs/5 font-semibold', badges[s.path]!.tone, collapsed && 'sr-only')}>
+                    {badges[s.path]!.n}
+                    <span className="sr-only"> {badges[s.path]!.label}</span>
+                  </span>
+                )}
               </NavLink>
             </li>
           ))}

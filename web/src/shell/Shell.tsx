@@ -3,10 +3,15 @@ import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'rea
 import { safeColor } from '../lib/colors'
 import { useOnline, useStoredFlag } from '../lib/hooks'
 import { siteAddress } from '../lib/text'
+import { useNewStory } from '../stories/list/newStory'
 import { useApp } from '../state/app'
 import { ProfileContext } from '../state/profile'
-import { Avatar, buttonClass, Icon, IconButton, Menu, Modal, StatusDot } from '../ui'
+import { SyncProvider } from '../state/sync'
+import { Avatar, buttonClass, Icon, IconButton, Menu, Modal } from '../ui'
+import { FocusContext } from './layout'
 import { Sidebar } from './Sidebar'
+import { SyncIndicator } from './SyncIndicator'
+import { UnsavedNotice } from './UnsavedNotice'
 
 export function Shell() {
   const { profileId = '' } = useParams()
@@ -14,9 +19,12 @@ export function Shell() {
   const profile = profiles.find((p) => p.id === profileId)
   const [collapsed, setCollapsed] = useStoredFlag('newsdesk.sidebar.collapsed')
   const [drawerAt, setDrawerAt] = useState<string | null>(null)
-  const { key } = useLocation()
+  const [focus, setFocus] = useState(false)
+  const { key, pathname } = useLocation()
   const online = useOnline()
   const known = !!profile
+  // Focus mode belongs to one story screen.
+  useEffect(() => setFocus(false), [pathname])
 
   // Picks up changed permissions and finds out whether the site answers. Failures show in the top bar.
   useEffect(() => {
@@ -26,6 +34,9 @@ export function Shell() {
   if (!profile) return <Navigate to="/" replace />
   return (
     <ProfileContext value={profile}>
+      <SyncProvider key={profile.id} profileId={profile.id}>
+      <FocusContext value={{ focus, setFocus }}>
+      <NewStoryShortcut />
       <div className="flex min-h-screen flex-col">
         {/* Stays in view while scrolling, so nobody works on the wrong site. */}
         <div aria-hidden="true" className="sticky top-0 z-20 h-1" style={{ backgroundColor: safeColor(profile.color) }} />
@@ -34,7 +45,7 @@ export function Shell() {
         </a>
         <div className="flex flex-1">
           <div
-            className={`sticky top-1 hidden h-[calc(100vh-0.25rem)] shrink-0 border-e border-line transition-[width] md:block ${collapsed ? 'w-17' : 'w-62'}`}
+            className={`sticky top-1 hidden h-[calc(100vh-0.25rem)] shrink-0 border-e border-line transition-[width] ${focus ? '' : 'md:block'} ${collapsed ? 'w-17' : 'w-62'}`}
           >
             <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
           </div>
@@ -49,7 +60,8 @@ export function Shell() {
             </Modal>
           )}
           <div className="flex min-w-0 flex-1 flex-col">
-            <TopBar onMenu={() => setDrawerAt(key)} />
+            {!focus && <TopBar onMenu={() => setDrawerAt(key)} />}
+            <UnsavedNotice />
             {profile.status === 'needs_reconnect' && (
               <div className="flex flex-wrap items-center justify-between gap-3 bg-warn-wash px-4 py-3 sm:px-8">
                 <p>
@@ -67,6 +79,8 @@ export function Shell() {
           </div>
         </div>
       </div>
+      </FocusContext>
+      </SyncProvider>
     </ProfileContext>
   )
 }
@@ -80,7 +94,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   return (
     <div className="flex min-h-14 items-center gap-3 border-b border-line px-4 sm:px-8">
       <IconButton icon="bars" label="Open navigation" onClick={onMenu} className="-ms-2 md:hidden" />
-      <Connectivity profileId={profileId} />
+      <SyncIndicator />
       <Menu
         align="end"
         className="ms-auto"
@@ -103,18 +117,19 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   )
 }
 
-function Connectivity({ profileId }: { profileId: string }) {
-  const online = useOnline()
-  const { unreachable } = useApp()
-  return (
-    <div role="status">
-      {!online ? (
-        <StatusDot tone="warn">Offline</StatusDot>
-      ) : unreachable[profileId] ? (
-        <StatusDot tone="warn">Site not answering</StatusDot>
-      ) : (
-        <StatusDot tone="ok">Online</StatusDot>
-      )}
-    </div>
-  )
+/** Alt+N starts a new story anywhere except while typing. */
+function NewStoryShortcut() {
+  const start = useNewStory()
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable="true"]')
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN' && !typing) {
+        e.preventDefault()
+        start()
+      }
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [start])
+  return null
 }

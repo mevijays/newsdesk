@@ -1,7 +1,9 @@
 import type { Connection, Issue, Profile, Settings, SiteCheck } from '../types'
 import * as data from './data'
+import { newsroom, Refused, seedDesk, type Desk, type Flag, type Hooks } from './newsroom'
 
 export type Scenario = 'empty' | 'several' | 'signedout' | 'stopped'
+export type { Flag }
 
 interface State {
   profiles: Profile[]
@@ -9,6 +11,9 @@ interface State {
   connections: Record<string, Connection & { host: string; startedAt: number; profileId?: string; color?: string; label?: string }>
   next: number
   scenario: Scenario
+  flags: Flag[]
+  desks: Record<string, Desk>
+  startedAt: number
 }
 
 interface Options {
@@ -19,15 +24,9 @@ interface Options {
   /** Restores a state saved by onChange. */
   saved?: string | null
   onChange?: (state: string) => void
-}
-
-class Refused {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    readonly message: string,
-    readonly issue?: Issue,
-  ) {}
+  /** Simulations, see web/README.md. */
+  flags?: Flag[]
+  hooks?: Hooks
 }
 const blocked = (issue: Issue) => new Refused(422, issue.code, issue.title, issue)
 const notFound = () => new Refused(404, 'not_found', 'That item no longer exists.')
@@ -49,7 +48,7 @@ function check(raw: string): SiteCheck {
 }
 
 /** A stand-in for the Go service, as a replacement for fetch. It keeps the rules in contracts/openapi.yaml. */
-export function createMockFetch({ scenario = 'empty', latency = 250, approveAfter = 4000, saved, onChange }: Options = {}): typeof fetch {
+export function createMockFetch({ scenario = 'empty', latency = 250, approveAfter = 4000, saved, onChange, flags = [], hooks = {} }: Options = {}): typeof fetch {
   const state: State = saved
     ? JSON.parse(saved)
     : {
@@ -58,6 +57,9 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
         connections: {},
         next: 1,
         scenario,
+        flags,
+        desks: {},
+        startedAt: Date.now(),
       }
 
   const find = (id: string) => {
@@ -152,7 +154,13 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     return { revoked: p.status === 'connected' && !p.siteUrl.includes('offline') }
   }
 
-  const routes: [string, RegExp, (id: string, body: any) => unknown][] = [
+  const desk = (profileId: string) => (state.desks[profileId] ??= seedDesk(find(profileId), state.flags))
+  const writing = newsroom(desk, find, state.flags, () => state.settings.missedSchedule, hooks)
+  /** With the flaky simulation the service stops answering for half a minute, 20 seconds after the start. */
+  const pausedNow = () => state.flags.includes('flaky') && Date.now() - state.startedAt > 20_000 && Date.now() - state.startedAt < 50_000
+
+  const routes: [string, RegExp, (id: string, body: any, query: URLSearchParams, id2: string) => unknown][] = [
+    ...writing,
     ['GET', /^bootstrap$/, () => ({ version: '0.1.0-mock', profiles: state.profiles, settings: state.settings })],
     ['GET', /^profiles$/, () => ({ items: state.profiles })],
     ['POST', /^profiles\/check$/, (_, b) => check(b.url)],
@@ -169,13 +177,23 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     ['POST', /^app\/quit$/, () => void (state.scenario = 'stopped')],
   ]
 
+  // Ten thousand stories do not fit in the browser's session storage. They are made again on reload.
+  const save = () => {
+    try {
+      onChange?.(JSON.stringify(state))
+    } catch {
+      /* too big */
+    }
+  }
+
   return async (input, init) => {
     const method = init?.method ?? 'GET'
-    const path = new URL(String(input), location.origin).pathname.replace(/^\/api\//, '')
+    const url = new URL(String(input), location.origin)
+    const path = url.pathname.replace(/^\/api\//, '')
     const slow = path === 'profiles/check' ? 4 : 1
     await new Promise((r) => setTimeout(r, latency * slow))
     init?.signal?.throwIfAborted()
-    if (state.scenario === 'stopped') throw new TypeError('Failed to fetch')
+    if (state.scenario === 'stopped' || pausedNow()) throw new TypeError('Failed to fetch')
     try {
       if (state.scenario === 'signedout') throw new Refused(401, 'session_required', 'Open NewsDesk again.')
       if (method !== 'GET' && new Headers(init?.headers).get('X-NewsDesk') !== '1')
@@ -183,9 +201,10 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
       for (const [m, pattern, handle] of routes) {
         const match = m === method && pattern.exec(path)
         if (!match) continue
-        const result = handle(match[1] ?? '', init?.body ? JSON.parse(String(init.body)) : {})
-        onChange?.(JSON.stringify(state))
-        return result === undefined ? new Response(null, { status: 204 }) : Response.json(result)
+        const body = init?.body instanceof Blob ? init.body : init?.body ? JSON.parse(String(init.body)) : {}
+        const result = await handle(match[1] ?? '', body, url.searchParams, match[2] ?? '')
+        save()
+        return result === undefined ? new Response(null, { status: method === 'DELETE' ? 204 : 202 }) : Response.json(result, { status: method === 'POST' && /\/(posts|media)$|duplicate$/.test(path) ? 201 : 200 })
       }
       throw notFound()
     } catch (err) {

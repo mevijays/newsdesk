@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { api, errorText, onSessionEnded } from './api/client'
 import type { Bootstrap } from './api/types'
 import { ComingLater } from './pages/ComingLater'
+import { MediaPage } from './media/MediaPage'
+import { OutboxPage } from './outbox/OutboxPage'
 import { Dashboard } from './pages/Dashboard'
 import { SettingsPage, StandaloneSettings } from './pages/settings/SettingsPage'
 import { NewProfile, Reconnect } from './profiles/ConnectPages'
 import { ProfilePicker } from './profiles/ProfilePicker'
 import { FullScreen, Loading } from './shell/FullScreen'
 import { Shell } from './shell/Shell'
+import { StoriesPage } from './stories/list/StoriesPage'
 import { AppProvider } from './state/app'
-import { Button, ToastProvider } from './ui'
+import { Button, Skeleton, ToastProvider } from './ui'
+
+// The editor is large. Lists and the dashboard open without it.
+const StoryScreen = lazy(() => import('./stories/story/StoryScreen'))
+const ConflictScreen = lazy(() => import('./stories/compare/ConflictScreen'))
+const later = (screen: React.ReactNode) => <Suspense fallback={<Skeleton className="h-96" />}>{screen}</Suspense>
 
 type Phase =
   | { name: 'loading' }
@@ -79,10 +87,12 @@ const AppRoutes = () => (
     <Route path="p/:profileId" element={<Shell />}>
       <Route index element={<Navigate to="dashboard" replace />} />
       <Route path="dashboard" element={<Dashboard />} />
-      <Route path="stories" element={<ComingLater section="stories" />} />
+      <Route path="stories" element={<StoriesPage />} />
+      <Route path="stories/:storyId" element={later(<StoryScreen />)} />
+      <Route path="stories/:storyId/compare" element={later(<ConflictScreen />)} />
       <Route path="review" element={<ComingLater section="review" />} />
-      <Route path="media" element={<ComingLater section="media" />} />
-      <Route path="outbox" element={<ComingLater section="outbox" />} />
+      <Route path="media" element={<MediaPage />} />
+      <Route path="outbox" element={<OutboxPage />} />
       <Route path="health" element={<ComingLater section="health" />} />
       <Route path="settings" element={<SettingsPage />} />
       <Route path="*" element={<Navigate to="dashboard" replace />} />

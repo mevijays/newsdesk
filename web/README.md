@@ -21,6 +21,28 @@ Pick a starting point with a query parameter. Each one resets the state.
 | `/?mock=signedout` | Every call answers 401 |
 | `/?mock=stopped` | The service does not answer |
 
+`several` also fills the Harbour Post (editor) and जनपद समाचार (writer) with English, Hindi and Hinglish stories in every state: local drafts, in review, scheduled, published, changed but not sent, waiting to be sent, private, trash, and these problems:
+
+| Story | Problem |
+|---|---|
+| “Ferry fares to rise…” | Changed on both sides (open it, then Compare versions) |
+| “Heritage walk…” | Missed schedule |
+| “Market fire…” | Deleted on the site |
+| “Photo essay…” | An image file is missing |
+| Hindi story in review | The account may not publish |
+
+Add flags after a comma to `several`, for example `/p/p-harbour/stories?mock=several,offline,slow`:
+
+| Flag | Effect |
+|---|---|
+| `offline` | Sites do not answer: sending waits, “Find on site” and “On the site” explain why |
+| `slow` | Each send takes 25 seconds instead of 2.5 |
+| `stale` | A story you open is changed “in another window” 6 seconds later. Type meanwhile to get the choice between versions; leave it alone to see a quiet reload |
+| `flaky` | NewsDesk stops answering 20 to 50 seconds after the start, then comes back. Type in a story during that time |
+| `large` | 10,000 more stories in the Harbour Post |
+
+Images are drawn in the page. The mock swaps `/api/.../file` and site image addresses in `<img>` and preview frames for local `blob:` and `data:` pictures, so cropping, turning and uploads show real results.
+
 When creating a profile, words in the site address choose what happens. Use any ending, for example `blocked.example`.
 
 | Address contains | Result |
@@ -48,7 +70,15 @@ The mock is loaded only when `import.meta.env.DEV` is true, so it is never part 
 | `src/state` | `useApp()` for profiles and settings, `useProfile()` for the open profile |
 | `src/shell` | Frames: `FrontPage` outside a profile, `Shell` and `Page` inside |
 | `src/profiles` | Profile picker and connect flow |
-| `src/pages` | Screens inside a profile |
+| `src/pages` | Dashboard and other single screens inside a profile |
+| `src/stories` | Stories: list, story screen, comparing versions, saving (`saver.ts`), publishing choices, emergency copies |
+| `src/media` | Image library, details, cropper, uploads, the picker dialog |
+| `src/outbox` | What waits for the site |
+| `src/state/sync.tsx` | One `GET /sync` poller per profile; `useLive` reloads data when `change` moves |
+
+The editor lives in `src/editor` and is named in one place, `src/stories/editor.ts`. Screens that use it are loaded with `React.lazy`, so it is a separate chunk.
+
+Saving a story (`src/stories/saver.ts`): about 1 s after typing stops and at least every 10 s, never during IME composition, one request at a time with the latest revision, only changed fields. Leaving the screen, the tab losing focus or the page closing saves at once (with `keepalive`). Text that could not be stored is kept in `localStorage` under `newsdesk.rescue.*` and offered when the story opens again.
 
 Conventions:
 

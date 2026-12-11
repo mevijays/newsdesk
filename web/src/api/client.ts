@@ -31,11 +31,18 @@ async function toApiError(res: Response): Promise<ApiError> {
     : new ApiError(res.status, 'internal', 'NewsDesk ran into a problem. Try again.')
 }
 
-/** Shared by every API module; paths start with /api. */
-export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export interface RequestOptions {
+  signal?: AbortSignal
+  /** Lets the request finish after the page has closed. Browsers allow this only for bodies up to 64 KiB. */
+  keepalive?: boolean
+}
+
+/** Shared by every API module; paths start with /api. A Blob is sent as it is, anything else as JSON. */
+export async function request<T>(method: string, path: string, body?: unknown, { signal, keepalive }: RequestOptions = {}): Promise<T> {
+  const raw = body instanceof Blob
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (method !== 'GET') headers['X-NewsDesk'] = '1'
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (body !== undefined) headers['Content-Type'] = raw ? 'application/octet-stream' : 'application/json'
 
   let res: Response
   try {
@@ -43,8 +50,9 @@ export async function request<T>(method: string, path: string, body?: unknown, s
       method,
       headers,
       signal,
+      keepalive,
       credentials: 'same-origin',
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: raw ? body : body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (cause) {
     if (signal?.aborted) throw cause
@@ -71,7 +79,8 @@ export interface ConnectRequest extends ProfilePatch {
   profileId?: string
 }
 
-const at = (id: string) => `/api/profiles/${encodeURIComponent(id)}`
+/** The address of everything that belongs to a profile. */
+export const profilePath = (id: string) => `/api/profiles/${encodeURIComponent(id)}`
 const connection = (id: string) => `/api/profiles/connect/${encodeURIComponent(id)}`
 
 export const api = {
@@ -79,11 +88,11 @@ export const api = {
 
   listProfiles: () => request<{ items: Profile[] | null }>('GET', '/api/profiles').then((r) => r.items ?? []),
   checkSite: (url: string, signal?: AbortSignal) =>
-    request<SiteCheck>('POST', '/api/profiles/check', { url }, signal),
-  updateProfile: (id: string, patch: ProfilePatch) => request<Profile>('PATCH', at(id), patch),
-  deleteProfile: (id: string) => request<{ revoked: boolean }>('DELETE', at(id)),
-  activateProfile: (id: string) => request<Profile>('POST', `${at(id)}/activate`),
-  refreshProfile: (id: string) => request<Profile>('POST', `${at(id)}/refresh`),
+    request<SiteCheck>('POST', '/api/profiles/check', { url }, { signal }),
+  updateProfile: (id: string, patch: ProfilePatch) => request<Profile>('PATCH', profilePath(id), patch),
+  deleteProfile: (id: string) => request<{ revoked: boolean }>('DELETE', profilePath(id)),
+  activateProfile: (id: string) => request<Profile>('POST', `${profilePath(id)}/activate`),
+  refreshProfile: (id: string) => request<Profile>('POST', `${profilePath(id)}/refresh`),
 
   startConnection: (body: ConnectRequest) => request<Connection>('POST', '/api/profiles/connect', body),
   getConnection: (id: string) => request<Connection>('GET', connection(id)),
