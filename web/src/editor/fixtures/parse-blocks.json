@@ -1,0 +1,170 @@
+[
+ [
+  "<!-- wp:paragraph {\"a\":\"x --> y\"} -->\n<p>t</p>\n<!-- /wp:paragraph -->",
+  []
+ ],
+ [
+  "<!-- wp:paragraph {\"a\":\"\\u003cb\\u003e \\u002d\\u002d\\u003e\"} -->\n<p>t</p>\n<!-- /wp:paragraph -->",
+  [
+   [
+    "core/paragraph",
+    {
+     "a": "<b> -->"
+    },
+    []
+   ]
+  ]
+ ],
+ [
+  "<!-- wp:paragraph -->\r\n<p>crlf</p>\r\n<!-- /wp:paragraph -->\r\n\r\n<!-- wp:separator /-->",
+  [
+   [
+    "core/paragraph",
+    [],
+    []
+   ],
+   [
+    "core/separator",
+    [],
+    []
+   ]
+  ]
+ ],
+ [
+  "<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\"><!-- wp:group -->\n<div><!-- wp:paragraph -->\n<p>deep</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:group --></div>\n<!-- /wp:group -->",
+  [
+   [
+    "core/group",
+    {
+     "layout": {
+      "type": "constrained"
+     }
+    },
+    [
+     [
+      "core/group",
+      [],
+      [
+       [
+        "core/paragraph",
+        [],
+        []
+       ]
+      ]
+     ]
+    ]
+   ]
+  ]
+ ],
+ [
+  "free <b>text</b>\n<!-- wp:more -->\n<!--more-->\n<!-- /wp:more -->\nafter",
+  [
+   [
+    "core/more",
+    [],
+    []
+   ]
+  ]
+ ],
+ [
+  "<!-- wp:acme/thing {\"n\":{\"m\":\"}\"}} /-->",
+  [
+   [
+    "acme/thing",
+    {
+     "n": {
+      "m": "}"
+     }
+    },
+    []
+   ]
+  ]
+ ],
+ [
+  "<!--wp:paragraph--><p>no spaces</p><!--/wp:paragraph-->",
+  []
+ ],
+ [
+  "<!-- wp:paragraph   -->\n<p>extra spaces</p>\n<!-- /wp:paragraph -->",
+  [
+   [
+    "core/paragraph",
+    [],
+    []
+   ]
+  ]
+ ],
+ [
+  "<!-- wp:Paragraph -->\n<p>capital</p>\n<!-- /wp:Paragraph -->",
+  []
+ ],
+ [
+  "<!-- wp:core/heading {\"level\":3} -->\n<h3>core prefix</h3>\n<!-- /wp:core/heading -->",
+  [
+   [
+    "core/heading",
+    {
+     "level": 3
+    },
+    []
+   ]
+  ]
+ ],
+ [
+  "<!-- wp:paragraph {\"x\":1}-->\n<p>no space before end</p>\n<!-- /wp:paragraph -->",
+  []
+ ],
+ [
+  "<!-- wp:list -->\n<ul><!-- wp:list-item -->\n<li>a<!-- wp:list -->\n<ul><!-- wp:list-item -->\n<li>b</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->",
+  [
+   [
+    "core/list",
+    [],
+    [
+     [
+      "core/list-item",
+      [],
+      [
+       [
+        "core/list",
+        [],
+        [
+         [
+          "core/list-item",
+          [],
+          []
+         ]
+        ]
+       ]
+      ]
+     ]
+    ]
+   ]
+  ]
+ ],
+ [
+  "<!-- wp:paragraph -->\n<p>&nbsp;&amp;&#8217; 😀 नमस्ते </p>\n<!-- /wp:paragraph -->",
+  [
+   [
+    "core/paragraph",
+    [],
+    []
+   ]
+  ]
+ ],
+ [
+  "<!-- wp:paragraph /-->\n<!-- wp:paragraph -->\n<!-- /wp:paragraph -->",
+  [
+   [
+    "core/paragraph",
+    [],
+    []
+   ],
+   [
+    "core/paragraph",
+    [],
+    []
+   ]
+  ]
+ ]
+]

@@ -1,0 +1,96 @@
+<!-- wp:heading {"level":3,"className":"kicker"} -->
+<h3 class="wp-block-heading kicker" id="top">Kicker with an anchor</h3>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph {"dropCap":true,"style":{"color":{"background":"#fffbe0"}},"metadata":{"note":"keep me"}} -->
+<p class="has-drop-cap has-background" style="background-color:#fffbe0">Drop cap paragraph with <strong data-start="3">bold</strong>, <b>old bold</b>, <a href="https://example.com/?a=1&amp;b=2" target="_blank" rel="noreferrer noopener">a link</a>, <mark style="background-color:rgba(0,0,0,0)" class="has-inline-color has-vivid-red-color">red</mark> text<sup data-fn="f1" class="fn"><a href="#f1" id="f1-link">1</a></sup>.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:list {"ordered":true,"start":3} -->
+<ol start="3" class="wp-block-list"><!-- wp:list-item -->
+<li>Three</li>
+<!-- /wp:list-item -->
+
+<!-- wp:list-item -->
+<li>Four<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>Four point one with <em>italic</em></li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list --></li>
+<!-- /wp:list-item --></ol>
+<!-- /wp:list -->
+
+<!-- wp:list -->
+<ul><li>Old list item</li><li>Second <strong>old</strong> item<ul><li>Nested old</li></ul></li></ul>
+<!-- /wp:list -->
+
+<!-- wp:quote -->
+<blockquote class="wp-block-quote"><p>Old quote paragraph</p><cite>Old source</cite></blockquote>
+<!-- /wp:quote -->
+
+<!-- wp:quote {"className":"is-style-plain"} -->
+<blockquote class="wp-block-quote is-style-plain"><!-- wp:paragraph -->
+<p>New quote</p>
+<!-- /wp:paragraph -->
+<cite>Someone</cite></blockquote>
+<!-- /wp:quote -->
+
+<!-- wp:image {"align":"right","width":"200px","height":"auto","sizeSlug":"medium","linkDestination":"custom"} -->
+<figure class="wp-block-image alignright size-medium is-resized"><a href="https://example.com/page"><img src="https://example.com/a-300x200.jpg" alt="An &quot;alt&quot; text" style="width:200px;height:auto"/></a><figcaption class="wp-element-caption">Caption with <em>style</em></figcaption></figure>
+<!-- /wp:image -->
+
+<!-- wp:image {"align":"left","id":7,"sizeSlug":"large"} -->
+<div class="wp-block-image"><figure class="alignleft size-large"><img src="https://example.com/old.jpg" alt="" class="wp-image-7"/></figure></div>
+<!-- /wp:image -->
+
+<!-- wp:gallery {"columns":2,"linkTo":"none"} -->
+<figure class="wp-block-gallery has-nested-images columns-2 is-cropped"><!-- wp:image {"id":5,"sizeSlug":"large","linkDestination":"none"} -->
+<figure class="wp-block-image size-large"><img src="https://example.com/g1.jpg" alt="" class="wp-image-5"/></figure>
+<!-- /wp:image -->
+
+<!-- wp:image {"id":6,"sizeSlug":"large","linkDestination":"none"} -->
+<figure class="wp-block-image size-large"><img src="https://example.com/g2.jpg" alt="Second" class="wp-image-6"/><figcaption class="wp-element-caption">Two</figcaption></figure>
+<!-- /wp:image --><figcaption class="blocks-gallery-caption wp-element-caption">Gallery caption</figcaption></figure>
+<!-- /wp:gallery -->
+
+<!-- wp:code -->
+<pre class="wp-block-code"><code>const a = 1 &lt; 2
+&#91;shortcode]</code></pre>
+<!-- /wp:code -->
+
+<!-- wp:preformatted -->
+<pre class="wp-block-preformatted">Line one<br>  Line two</pre>
+<!-- /wp:preformatted -->
+
+<!-- wp:verse -->
+<pre class="wp-block-verse">कविता की पंक्ति
+दूसरी पंक्ति</pre>
+<!-- /wp:verse -->
+
+<!-- wp:more {"customText":"Read the rest"} -->
+<!--more Read the rest-->
+<!-- /wp:more -->
+
+<!-- wp:separator {"className":"is-style-wide"} -->
+<hr class="wp-block-separator has-alpha-channel-opacity is-style-wide"/>
+<!-- /wp:separator -->
+
+<!-- wp:embed {"url":"https://twitter.com/WordPress/status/1","type":"rich","providerNameSlug":"twitter","responsive":true} -->
+<figure class="wp-block-embed is-type-rich is-provider-twitter wp-block-embed-twitter"><div class="wp-block-embed__wrapper">
+https://twitter.com/WordPress/status/1
+</div><figcaption class="wp-element-caption">A post</figcaption></figure>
+<!-- /wp:embed -->
+
+<!-- wp:table {"hasFixedLayout":false} -->
+<figure class="wp-block-table"><table><thead><tr><th class="has-text-align-center" data-align="center">A</th><th>B</th></tr></thead><tbody><tr><td colspan="2">Wide</td></tr></tbody><tfoot><tr><td>F1</td><td>F2</td></tr></tfoot></table></figure>
+<!-- /wp:table -->
+
+<!-- wp:shortcode -->
+[contact-form id="3"]
+<!-- /wp:shortcode -->
+
+<!-- wp:group {"layout":{"type":"constrained"}} -->
+<div class="wp-block-group"><!-- wp:paragraph -->
+<p>Inside a group</p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
