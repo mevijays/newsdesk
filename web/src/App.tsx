@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { api, errorText, onSessionEnded } from './api/client'
 import type { Bootstrap } from './api/types'
-import { ComingLater } from './pages/ComingLater'
+import { HealthPage } from './health/HealthPage'
+import { ReviewPage } from './review/ReviewPage'
 import { MediaPage } from './media/MediaPage'
 import { OutboxPage } from './outbox/OutboxPage'
 import { Dashboard } from './pages/Dashboard'
@@ -90,10 +91,10 @@ const AppRoutes = () => (
       <Route path="stories" element={<StoriesPage />} />
       <Route path="stories/:storyId" element={later(<StoryScreen />)} />
       <Route path="stories/:storyId/compare" element={later(<ConflictScreen />)} />
-      <Route path="review" element={<ComingLater section="review" />} />
+      <Route path="review" element={<ReviewPage />} />
       <Route path="media" element={<MediaPage />} />
       <Route path="outbox" element={<OutboxPage />} />
-      <Route path="health" element={<ComingLater section="health" />} />
+      <Route path="health" element={<HealthPage />} />
       <Route path="settings" element={<SettingsPage />} />
       <Route path="*" element={<Navigate to="dashboard" replace />} />
     </Route>

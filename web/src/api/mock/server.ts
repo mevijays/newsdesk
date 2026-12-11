@@ -1,6 +1,11 @@
 import type { Connection, Issue, Profile, Settings, SiteCheck } from '../types'
 import * as data from './data'
+import { aiRoutes } from './ai'
+import { companionRoutes } from './companion'
+import { healthRoutes } from './health'
+import type { MockContext } from './m3'
 import { newsroom, Refused, seedDesk, type Desk, type Flag, type Hooks } from './newsroom'
+import { reviewRoutes } from './review'
 
 export type Scenario = 'empty' | 'several' | 'signedout' | 'stopped'
 export type { Flag }
@@ -159,7 +164,18 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
   /** With the flaky simulation the service stops answering for half a minute, 20 seconds after the start. */
   const pausedNow = () => state.flags.includes('flaky') && Date.now() - state.startedAt > 20_000 && Date.now() - state.startedAt < 50_000
 
+  const m3: MockContext = {
+    desk,
+    profile: find,
+    settings: () => state.settings,
+    flags: state.flags,
+    reachable: (id) => !state.flags.includes('offline') && !find(id).siteUrl.includes('offline'),
+  }
   const routes: [string, RegExp, (id: string, body: any, query: URLSearchParams, id2: string) => unknown][] = [
+    ...aiRoutes(m3),
+    ...reviewRoutes(m3),
+    ...healthRoutes(m3),
+    ...companionRoutes(m3),
     ...writing,
     ['GET', /^bootstrap$/, () => ({ version: '0.1.0-mock', profiles: state.profiles, settings: state.settings })],
     ['GET', /^profiles$/, () => ({ items: state.profiles })],
