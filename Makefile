@@ -2,7 +2,7 @@ VERSION ?= 0.1.0-dev
 LDFLAGS := -s -w -X newsdesk/internal/core.Version=$(VERSION)
 TARGETS := darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
 
-.PHONY: web build build-all companion test check wp-up wp-seed wp-down dev-web
+.PHONY: web build e2e-build build-all companion test check wp-up wp-seed wp-down dev-web
 
 web:
 	cd web && npm ci && npm run build
@@ -11,6 +11,12 @@ web:
 build:
 	cd web && npm run build
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/newsdesk ./cmd/newsdesk
+
+# For browser tests only: the master key is a plain file in the data folder, so
+# the real keychain is never touched. Never ship this binary.
+e2e-build:
+	cd web && npm run build
+	CGO_ENABLED=0 go build -tags e2etest -ldflags "$(LDFLAGS)" -o bin/newsdesk-e2e ./cmd/newsdesk
 
 build-all:
 	cd web && npm run build

@@ -417,3 +417,21 @@ export interface AIUsage {
   outputTokens: number
   byAction: Record<string, number>
 }
+
+// Milestone 4: links checked before publishing (POST /api/links/check).
+
+export const MAX_LINK_CHECK = 50
+
+export type LinkProblem = '' | 'not_found' | 'server' | 'no_answer' | 'bad_url' | 'unchecked'
+
+export interface LinkCheck {
+  url: string
+  /** A reader would most likely reach the page. */
+  ok: boolean
+  /** Last HTTP status; 0 when none came. */
+  status: number
+  /** 'unchecked': the site refuses checks (401, 403, 429); not shown as broken. */
+  problem: LinkProblem
+  /** After redirects; '' when the same as url. */
+  finalUrl: string
+}

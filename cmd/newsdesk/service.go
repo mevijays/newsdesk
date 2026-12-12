@@ -96,7 +96,7 @@ func serve(dir string) (err error) {
 	srv := &http.Server{
 		Handler: api.New(api.Deps{
 			Store: b.store, Secrets: b.secrets, WordPress: b.wordpress, Sync: b.sync, Media: b.media,
-			AI: b.ai, Reviews: b.reviews, Health: b.health, Companion: b.companion, SecretLost: b.secretLost, UI: web.Files(),
+			AI: b.ai, Reviews: b.reviews, Health: b.health, Companion: b.companion, Links: b.links, SecretLost: b.secretLost, UI: web.Files(),
 			Version: core.Version, Port: info.Port, ControlSecret: info.Secret,
 			Quit: stop, SetStartAtLogin: setStartAtLogin, Log: log,
 		}),

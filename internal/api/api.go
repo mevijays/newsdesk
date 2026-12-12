@@ -45,8 +45,10 @@ type Deps struct {
 	Reviews   core.Reviews
 	Health    core.Health
 	Companion core.Companion
-	Media     *media.Library
-	UI        fs.FS // rooted at index.html
+	// Milestone 4. Optional like the above.
+	Links core.Links
+	Media *media.Library
+	UI    fs.FS // rooted at index.html
 
 	Version       string
 	Port          int    // the port of the 127.0.0.1 listener
@@ -208,6 +210,8 @@ func (s *server) apiRoutes() map[string]apiRoute {
 		"GET /api/posts/{id}/lock":  s.getLock,
 		"POST /api/posts/{id}/lock": s.takeLock,
 		"GET /api/companion.zip":    s.companionZip,
+		// Package M: links.go
+		"POST /api/links/check": s.checkLinks,
 
 		"GET /api/settings":   s.getSettings,
 		"PATCH /api/settings": s.patchSettings,

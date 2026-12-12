@@ -371,6 +371,11 @@ paths:
     get:
       summary: The NewsDesk companion plugin, to install on the site
       responses: { "200": { description: application/zip, as an attachment } }
+  /api/links/check:
+    post:
+      summary: "Check the links of a story from this computer. Body: {urls: string[]}, 1 to 50 absolute http(s) URLs."
+      description: One LinkCheck per URL, in the same order. 400 invalid for an empty or too long list; 503 offline when this computer has no connection at all.
+      responses: { "200": { content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/LinkCheck" } } } } } }
   /api/settings:
     get:
       responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } } }
@@ -383,6 +388,15 @@ paths:
       responses: { "202": { description: Stopping } }
 components:
   schemas:
+    LinkCheck:
+      type: object
+      required: [url, ok, status, problem, finalUrl]
+      properties:
+        url: { type: string }
+        ok: { type: boolean, description: "A reader would most likely reach the page" }
+        status: { type: integer, description: "Last HTTP status; 0 when none came" }
+        problem: { type: string, enum: ["", not_found, server, no_answer, bad_url, unchecked], description: "unchecked: the site refuses checks (401, 403, 429); not shown as broken" }
+        finalUrl: { type: string, description: "After redirects; empty when the same as url" }
     Error:
       type: object
       required: [error]

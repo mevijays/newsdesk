@@ -27,6 +27,8 @@ type backend struct {
 	reviews   core.Reviews
 	health    core.Health
 	companion core.Companion
+	// Milestone 4.
+	links core.Links
 }
 
 // openBackend connects the real implementations. The keychain is first used when
@@ -36,15 +38,15 @@ func openBackend(ctx context.Context, dir string, log *slog.Logger) (*backend, e
 	if err != nil {
 		return nil, err
 	}
-	files, err := media.Open(filepath.Join(dir, "media"), nil)
+	files, err := media.Open(filepath.Join(dir, "media"), siteHTTPClient(dir))
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
 	b := &backend{
 		store:     db,
-		secrets:   secrets.New(db.SQL(), secrets.OSKeyStore()),
-		wordpress: wp.New(wp.Options{UserAgent: "NewsDesk/" + core.Version}),
+		secrets:   secrets.New(db.SQL(), masterKeyStore(dir)),
+		wordpress: wp.New(wp.Options{UserAgent: "NewsDesk/" + core.Version, HTTPClient: siteHTTPClient(dir)}),
 		media:     files,
 		secretLost: func(err error) bool {
 			return errors.Is(err, secrets.ErrKeyMissing) || errors.Is(err, secrets.ErrUndecryptable)
@@ -55,5 +57,6 @@ func openBackend(ctx context.Context, dir string, log *slog.Logger) (*backend, e
 	b.reviews = newReviews(b, log)
 	b.health = newHealth(b, log)
 	b.companion = newCompanion(b, log)
+	b.links = newLinks(b, log)
 	return b, nil
 }
