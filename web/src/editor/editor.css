@@ -443,6 +443,15 @@ img.ProseMirror-separator {
   animation: spin 0.8s linear infinite;
 }
 
+/* Template instructions: plain text in the story, shown as something to replace. A click selects one. */
+.nd-instruction {
+  color: var(--color-soft);
+  background: var(--color-sunken);
+  font-style: italic;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
 .nd-match {
   background: var(--color-warn-wash);
   box-shadow: 0 0 0 1px var(--color-warn);

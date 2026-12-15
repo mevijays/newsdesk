@@ -555,6 +555,31 @@ func (f *fakeWP) ListTerms(ctx context.Context, c core.Credentials, taxonomy str
 	return out, err
 }
 
+func (f *fakeWP) TopTags(ctx context.Context, c core.Credentials, limit int) (out []core.Term, total int, err error) {
+	err = f.call(ctx, "TopTags", c, func(*fakeUser) error {
+		for id, name := range f.tags {
+			out = append(out, core.Term{WPID: id, Taxonomy: "post_tag", Name: name, Slug: slugify(name)})
+		}
+		slices.SortFunc(out, func(a, b core.Term) int { return int(a.WPID - b.WPID) })
+		total = len(out)
+		out = out[:min(limit, len(out))]
+		return nil
+	})
+	return out, total, err
+}
+
+func (f *fakeWP) TagsByID(ctx context.Context, c core.Credentials, ids []int64) (out []core.Term, err error) {
+	err = f.call(ctx, "TagsByID", c, func(*fakeUser) error {
+		for _, id := range ids {
+			if name, ok := f.tags[id]; ok {
+				out = append(out, core.Term{WPID: id, Taxonomy: "post_tag", Name: name, Slug: slugify(name)})
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
 func (f *fakeWP) EnsureTag(ctx context.Context, c core.Credentials, name string) (id int64, err error) {
 	err = f.call(ctx, "EnsureTag", c, func(*fakeUser) error {
 		for tid, n := range f.tags {

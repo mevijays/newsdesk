@@ -29,6 +29,14 @@ type SiteComponent struct {
 	Version string `json:"version"`
 	Active  bool   `json:"active"`
 	Update  string `json:"update"` // newer version offered, "" when none or unknown
+	// UpdateKnown tells whether Update can be trusted for this component: the
+	// site's update check covered it lately, or wordpress.org knows it as the
+	// same plugin or theme. Milestone 4.
+	UpdateKnown bool `json:"updateKnown"`
+	// Author is the theme's or plugin's author as WordPress shows it, when read
+	// from core REST; used to tell a wordpress.org theme from one of the same
+	// name. Milestone 4.
+	Author string `json:"author,omitempty"`
 }
 
 // CompanionSite is GET /newsdesk/v1/site. Lists are nil when the account may not see them.
@@ -68,6 +76,8 @@ type SiteHealth struct {
 	Themes     []SiteComponent `json:"themes"`
 	// UpdatesKnown is false when Update fields cannot be trusted: no companion and
 	// the wordpress.org check is off, or premium plugins wordpress.org does not know.
+	// It is true only when the core version and every component are known; see
+	// SiteComponent.UpdateKnown for each one.
 	UpdatesKnown bool       `json:"updatesKnown"`
 	Users        []SiteUser `json:"users"`  // nil when not readable
 	Issues       []Issue    `json:"issues"` // what could not be read, and why

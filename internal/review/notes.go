@@ -196,8 +196,19 @@ type cursor struct {
 	Since time.Time `json:"since"`
 }
 
-// fetch merges the site's notes changed since the last fetch, and returns how
-// many are new here.
+// firstFetch is how far back a profile's first fetch reaches. Older notes
+// belong to stories long finished.
+const firstFetch = 30 * 24 * time.Hour
+
+// notePager is wp.Client's paged listing. Without it, the one ListNotes call
+// reads every page at once.
+type notePager interface {
+	ListNotesPage(ctx context.Context, c core.Credentials, since time.Time, cursor string, perPage int) ([]core.RemoteNote, string, error)
+}
+
+// fetch merges the site's notes changed since the last fetch, page by page, and
+// returns how many are new here. The cursor moves only once every page is in,
+// so a fetch cut short starts again from the same time.
 func (s *Service) fetch(ctx context.Context, prof core.Profile, cred core.Credentials) (int, error) {
 	var c cursor
 	if snap, err := s.store.GetSnapshot(ctx, prof.ID, cursorKind); err == nil {
@@ -205,26 +216,26 @@ func (s *Service) fetch(ctx context.Context, prof core.Profile, cred core.Creden
 	} else if !errors.Is(err, core.ErrNotFound) {
 		return 0, err
 	}
-	since := c.Since
-	if !since.IsZero() {
-		since = since.Add(-overlap)
+	since := s.now().Add(-firstFetch)
+	if !c.Since.IsZero() {
+		since = c.Since.Add(-overlap)
 	}
-	remote, err := s.wp.ListNotes(ctx, cred, since)
-	if err != nil {
-		return 0, err
-	}
-	if err := s.claim(ctx, prof.ID, remote); err != nil {
-		return 0, err
-	}
-	added, err := s.store.MergeRemoteNotes(ctx, prof.ID, remote)
-	if err != nil {
-		return 0, err
-	}
-	newest := c.Since
-	for _, n := range remote {
-		if n.Date.After(newest) {
-			newest = n.Date
+	added, newest := 0, c.Since
+	err := s.eachPage(ctx, cred, since, func(remote []core.RemoteNote) error {
+		if err := s.claim(ctx, prof.ID, remote); err != nil {
+			return err
 		}
+		n, err := s.store.MergeRemoteNotes(ctx, prof.ID, remote)
+		added += n
+		for _, r := range remote {
+			if r.Date.After(newest) {
+				newest = r.Date
+			}
+		}
+		return err
+	})
+	if err != nil {
+		return added, err
 	}
 	if newest.After(c.Since) {
 		data, _ := json.Marshal(cursor{Since: newest.UTC()})
@@ -233,6 +244,35 @@ func (s *Service) fetch(ctx context.Context, prof core.Profile, cred core.Creden
 		}
 	}
 	return added, nil
+}
+
+// maxPages bounds one fetch: 100 stories a page.
+const maxPages = 10_000
+
+func (s *Service) eachPage(ctx context.Context, cred core.Credentials, since time.Time, merge func([]core.RemoteNote) error) error {
+	pager, ok := s.wp.(notePager)
+	if !ok {
+		remote, err := s.wp.ListNotes(ctx, cred, since)
+		if err != nil {
+			return err
+		}
+		return merge(remote)
+	}
+	next := ""
+	for range maxPages {
+		remote, after, err := pager.ListNotesPage(ctx, cred, since, next, 0)
+		if err != nil {
+			return err
+		}
+		if err := merge(remote); err != nil {
+			return err
+		}
+		if after == "" {
+			return nil
+		}
+		next = after
+	}
+	return errors.New("the site keeps sending more pages of notes")
 }
 
 // claim marks unsent notes that the site has already, because the answer to

@@ -122,3 +122,61 @@ func TestSEOField(t *testing.T) {
 		t.Errorf("null SEO read as %+v, %v", p.SEO, err)
 	}
 }
+
+// Plugin 1.1 answers with pages; 1.0 ignores the cursor and sends one list.
+func TestNotesArePaged(t *testing.T) {
+	var asked []string
+	pages := map[string]string{
+		"start":        `{"notes":[{"id":1,"postId":9,"body":"a","date":"2026-12-11T07:00:00Z"}],"next":"1765436400-9"}`,
+		"1765436400-9": `{"notes":[{"id":2,"postId":12,"body":"b","date":"2026-12-11T07:00:00Z"},{"id":3,"postId":12,"body":"c","date":"2026-12-11T08:00:00Z"}],"next":null}`,
+	}
+	c := clientFor(web{"https://example.com": func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		asked = append(asked, q.Get("cursor")+" "+q.Get("per_page"))
+		routes(map[string]http.HandlerFunc{"/wp-json/newsdesk/v1/notes": answer(200, pages[q.Get("cursor")])})(w, r)
+	}})
+	notes, next, err := c.ListNotesPage(t.Context(), cred, time.Time{}, "", 7)
+	if err != nil || len(notes) != 1 || next != "1765436400-9" || asked[0] != "start 7" {
+		t.Fatalf("first page %+v, next %q, %v, asked %v", notes, next, err, asked)
+	}
+	all, err := c.ListNotes(t.Context(), cred, time.Time{})
+	if err != nil || len(all) != 3 || all[2].ID != 3 || fmt.Sprint(asked[1:]) != "[start  1765436400-9 ]" {
+		t.Fatalf("all %+v, %v, asked %v", all, err, asked)
+	}
+
+	// The old plugin: one list, no next page.
+	pages["start"] = `[{"id":5,"postId":9,"body":"old","date":"2026-12-11T07:00:00Z"}]`
+	if notes, next, err = c.ListNotesPage(t.Context(), cred, time.Time{}, "", 0); err != nil || len(notes) != 1 || next != "" {
+		t.Errorf("old plugin %+v, next %q, %v", notes, next, err)
+	}
+	// A cursor that does not move would loop for ever.
+	pages["start"] = `{"notes":[],"next":"start"}`
+	if _, err = c.ListNotes(t.Context(), cred, time.Time{}); err == nil {
+		t.Error("a page that points to itself was followed")
+	}
+}
+
+func TestUpdateKnownPerComponent(t *testing.T) {
+	body := ""
+	c := clientFor(web{"https://example.com": routes(map[string]http.HandlerFunc{
+		"/wp-json/newsdesk/v1/site": func(w http.ResponseWriter, r *http.Request) { answer(200, body)(w, r) },
+	})})
+	for _, tc := range []struct{ name, body, want string }{
+		{"plugin 1.1", `{"version":"1.1.0","plugins":[{"slug":"a/a","updateKnown":true},{"slug":"paid/paid","updateKnown":false}],"themes":[{"slug":"t","updateKnown":true}],"updatesCheckedAt":"2026-12-11T07:00:00Z"}`, "[true false] [true]"},
+		{"plugin 1.0, checked", `{"version":"1.0.0","plugins":[{"slug":"a/a"},{"slug":"b/b"}],"themes":[{"slug":"t"}],"updatesCheckedAt":"2026-12-11T07:00:00Z"}`, "[true true] [true]"},
+		{"plugin 1.0, never checked", `{"version":"1.0.0","plugins":[{"slug":"a/a"}],"themes":[],"updatesCheckedAt":null}`, "[false] []"},
+	} {
+		body = tc.body
+		site, err := c.CompanionSite(t.Context(), cred)
+		var p, th []bool
+		for _, x := range site.Plugins {
+			p = append(p, x.UpdateKnown)
+		}
+		for _, x := range site.Themes {
+			th = append(th, x.UpdateKnown)
+		}
+		if got := fmt.Sprint(p) + " " + fmt.Sprint(th); err != nil || got != tc.want {
+			t.Errorf("%s: %s, %v", tc.name, got, err)
+		}
+	}
+}

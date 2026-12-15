@@ -80,6 +80,16 @@ func issueUpdatesUnknown(names []string) core.Issue {
 		"The NewsDesk plugin reads the site's own update list, which includes paid plugins. "+getPlugin)
 }
 
+func issueSiteUpdatesUnknown(names []string) core.Issue {
+	what := "1 plugin or theme"
+	if len(names) != 1 {
+		what = strconv.Itoa(len(names)) + " plugins or themes"
+	}
+	return warning(core.IssueRejected, "Some updates are not known",
+		"WordPress's last update check did not cover "+what+": "+strings.Join(names, ", ")+". Paid plugins and themes often check for updates only with a licence key, or on their own page.",
+		"Ask your site admin to look at these in WordPress, under Dashboard, then Updates, or on the plugin's own settings page.")
+}
+
 func issueOrgUnreachable() core.Issue {
 	return warning(core.IssueUnreachable, "wordpress.org did not answer",
 		"NewsDesk could not compare versions with wordpress.org, so updates are not known right now.",

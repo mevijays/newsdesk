@@ -4,9 +4,12 @@ import (
 	"log/slog"
 
 	"newsdesk/internal/core"
+	"newsdesk/internal/links"
 )
 
-// Owned by package M. Returns nil until built.
-func newLinks(b *backend, log *slog.Logger) core.Links {
-	return nil
+// newLinks checks a story's links from this computer (package M), with the
+// proxy from the environment like the WordPress client. It never carries the
+// site's sign-in.
+func newLinks(_ *backend, _ *slog.Logger) core.Links {
+	return links.New(links.Options{UserAgent: "NewsDesk/" + core.Version + " (link check)"})
 }

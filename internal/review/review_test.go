@@ -416,8 +416,8 @@ func TestNotesTravel(t *testing.T) {
 	if e.sync.changed == 0 {
 		t.Error("the UI was not told")
 	}
-	if len(e.site.since) != 1 || !e.site.since[0].IsZero() {
-		t.Errorf("first fetch asks for everything: %v", e.site.since)
+	if len(e.site.since) != 1 || !e.site.since[0].Equal(e.now.Add(-firstFetch)) {
+		t.Errorf("first fetch asks for the last 30 days: %v", e.site.since)
 	}
 
 	// The cursor is the newest note fetched, less an overlap; known notes are not added twice.

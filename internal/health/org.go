@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -81,6 +83,34 @@ func (s *Service) orgUpdates(ctx context.Context, kind string, versions map[stri
 	}
 	return found, nil
 }
+
+// orgThemeAuthors returns the author names wordpress.org gives for a theme, made
+// comparable with sameName: the Author line of the theme, and the account that
+// publishes it.
+func (s *Service) orgThemeAuthors(ctx context.Context, slug string) ([]string, error) {
+	var out struct {
+		Author struct {
+			Author      string `json:"author"`
+			DisplayName string `json:"display_name"`
+		} `json:"author"`
+	}
+	q := url.Values{"action": {"theme_information"}, "request[slug]": {slug}, "request[fields][extended_author]": {"true"},
+		"request[fields][sections]": {"false"}, "request[fields][description]": {"false"}, "request[fields][tags]": {"false"}}
+	if err := s.orgCall(ctx, http.MethodGet, "/themes/info/1.2/?"+q.Encode(), nil, &out); err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, n := range []string{out.Author.Author, out.Author.DisplayName} {
+		if n = sameName(stripTags(n)); n != "" {
+			names = append(names, n)
+		}
+	}
+	return names, nil
+}
+
+var tagPattern = regexp.MustCompile(`<[^>]*>`)
+
+func stripTags(s string) string { return html.UnescapeString(tagPattern.ReplaceAllString(s, " ")) }
 
 func (s *Service) orgCall(ctx context.Context, method, path string, form url.Values, out any) error {
 	var body io.Reader

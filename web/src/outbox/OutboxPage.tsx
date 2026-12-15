@@ -5,6 +5,7 @@ import { stories, sync } from '../api/stories'
 import type { OutboxEntry, Post } from '../api/types'
 import { useOnline } from '../lib/hooks'
 import { siteWhen } from '../lib/siteTime'
+import { langOf } from '../lib/text'
 import { Page } from '../shell/Page'
 import { useProfile } from '../state/profile'
 import { useLive, useSync } from '../state/sync'
@@ -103,7 +104,7 @@ function Row({ entry, post }: { entry?: OutboxEntry; post: Post | null }) {
     <li className="flex flex-wrap items-start justify-between gap-3 py-3">
       <div className="min-w-0">
         {post ? (
-          <Link to={`/p/${profile.id}/stories/${id}`} dir="auto" className="font-serif text-lg/7 font-semibold hover:underline">
+          <Link to={`/p/${profile.id}/stories/${id}`} dir="auto" lang={langOf(post.title)} className="font-serif text-lg/7 font-semibold hover:underline">
             {headline(post.title)}
           </Link>
         ) : (

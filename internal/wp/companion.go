@@ -1,8 +1,12 @@
 package wp
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -20,10 +24,35 @@ const companionPath = companionNS + "/"
 
 // CompanionSite returns the plugin version, the features this account may use
 // and, for accounts that may activate plugins, versions and stored updates.
+// Plugin 1.1 tells for each component whether WordPress's last update check
+// covered it; for 1.0 every component counts as covered once a check ran.
 func (c *Client) CompanionSite(ctx context.Context, cred core.Credentials) (core.CompanionSite, error) {
+	var raw json.RawMessage
+	if err := c.companion(ctx, cred, http.MethodGet, "site", nil, nil, &raw); err != nil {
+		return core.CompanionSite{}, err
+	}
 	var out core.CompanionSite
-	err := c.companion(ctx, cred, http.MethodGet, "site", nil, nil, &out)
-	return out, err
+	var known struct{ Plugins, Themes []coveredFlag }
+	if err := errors.Join(json.Unmarshal(raw, &out), json.Unmarshal(raw, &known)); err != nil {
+		return core.CompanionSite{}, fmt.Errorf("the NewsDesk plugin's answer: %w", err)
+	}
+	checked := out.UpdatesCheckedAt != nil
+	covered(out.Plugins, known.Plugins, checked)
+	covered(out.Themes, known.Themes, checked)
+	return out, nil
+}
+
+type coveredFlag struct {
+	UpdateKnown *bool `json:"updateKnown"`
+}
+
+// covered fills in UpdateKnown where the plugin did not send it.
+func covered(list []core.SiteComponent, flags []coveredFlag, checked bool) {
+	for i := range list {
+		if i >= len(flags) || flags[i].UpdateKnown == nil {
+			list[i].UpdateKnown = checked
+		}
+	}
 }
 
 // CompanionUsers lists accounts with a valid login session. Needs list_users.
@@ -54,20 +83,67 @@ func (c *Client) TakePostLock(ctx context.Context, cred core.Credentials, postID
 }
 
 // ListNotes returns review notes on posts this account may edit, from since on
-// (the second of since included), oldest first. A zero since returns all.
+// (the second of since included), oldest first within each page. A zero since
+// returns all. It reads every page; see ListNotesPage.
 func (c *Client) ListNotes(ctx context.Context, cred core.Credentials, since time.Time) ([]core.RemoteNote, error) {
-	q := url.Values{}
+	out := []core.RemoteNote{}
+	cursor := ""
+	for range maxNotePages {
+		notes, next, err := c.ListNotesPage(ctx, cred, since, cursor, 0)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, notes...)
+		if next == "" {
+			return out, nil
+		}
+		cursor = next
+	}
+	return nil, errors.New("the NewsDesk plugin keeps sending more pages of notes")
+}
+
+// maxNotePages bounds ListNotes: 100 posts a page.
+const maxNotePages = 10_000
+
+// ListNotesPage returns the notes of one page of posts, taken in the order of
+// their newest note, and the cursor of the next page, "" after the last. An
+// empty cursor asks for the first page; perPage 0 means the plugin's largest,
+// 100 posts. Plugin 1.0 has no pages: it answers with one list of the notes of
+// the 500 posts with the newest notes, and next is "".
+func (c *Client) ListNotesPage(ctx context.Context, cred core.Credentials, since time.Time, cursor string, perPage int) (notes []core.RemoteNote, next string, err error) {
+	q := url.Values{"cursor": {cmp.Or(cursor, "start")}}
 	if !since.IsZero() {
 		q.Set("since", since.UTC().Format(time.RFC3339))
 	}
-	var out []core.RemoteNote
-	if err := c.companion(ctx, cred, http.MethodGet, "notes", q, nil, &out); err != nil {
-		return nil, err
+	if perPage > 0 {
+		q.Set("per_page", strconv.Itoa(perPage))
 	}
-	if out == nil {
-		out = []core.RemoteNote{}
+	var raw json.RawMessage
+	if err := c.companion(ctx, cred, http.MethodGet, "notes", q, nil, &raw); err != nil {
+		return nil, "", err
 	}
-	return out, nil
+	var page struct {
+		Notes []core.RemoteNote `json:"notes"`
+		Next  *string           `json:"next"`
+	}
+	if trimmed := bytes.TrimSpace(raw); len(trimmed) > 0 && trimmed[0] == '[' {
+		err = json.Unmarshal(trimmed, &page.Notes)
+	} else {
+		err = json.Unmarshal(raw, &page)
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("the NewsDesk plugin's notes: %w", err)
+	}
+	if page.Notes == nil {
+		page.Notes = []core.RemoteNote{}
+	}
+	if page.Next != nil {
+		next = *page.Next
+		if next == "" || next == cursor {
+			return nil, "", fmt.Errorf("the NewsDesk plugin's notes: the next page is %q after %q", next, cursor)
+		}
+	}
+	return page.Notes, next, nil
 }
 
 // AddNote adds a note of kind note, returned or approved. Returned and approved

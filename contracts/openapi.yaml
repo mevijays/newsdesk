@@ -217,8 +217,8 @@ paths:
               schema: { type: object, properties: { post: { $ref: "#/components/schemas/Post" }, copyId: { type: string } } }
   /api/posts/{id}/versions:
     get:
-      summary: Local history, newest first, without text
-      responses: { "200": { content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { type: object, description: core.PostVersion } } } } } } } }
+      summary: "Local history, newest first, without text. Query: limit (1 to 200, default 100), offset. The sync engine keeps the newest 50 entries of each story and the last one of each day for 30 days (longer when autosaves are kept longer)."
+      responses: { "200": { content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { type: object, description: core.PostVersion } }, total: { type: integer } } } } } } }
   /api/posts/{id}/versions/{version}:
     get:
       summary: One history entry with its text. To go back to it, PATCH the story with its title and content.
@@ -453,7 +453,7 @@ components:
     AIUsage: { type: object, description: core.AIUsage }
     ReviewNote: { type: object, description: core.ReviewNote }
     RemoteRevision: { type: object, description: core.RemoteRevision }
-    SiteHealth: { type: object, description: core.SiteHealth }
+    SiteHealth: { type: object, description: "core.SiteHealth. Each plugin and theme has updateKnown (milestone 4): whether its update field can be trusted; updatesKnown is true only when all are." }
     SiteStats: { type: object, description: core.SiteStats }
     SiteUser: { type: object, description: core.SiteUser }
     PostLock: { type: object, description: core.PostLock }

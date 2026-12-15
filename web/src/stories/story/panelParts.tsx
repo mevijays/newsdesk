@@ -203,9 +203,10 @@ export function SlugField({ slug, title, link, readOnly, onChange }: { slug: str
   )
 }
 
-export function PanelSection({ title, children, defaultOpen = true }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
+/** fix names the section for the checklist's Fix buttons (data-fix). */
+export function PanelSection({ title, children, defaultOpen = true, fix }: { title: string; children: ReactNode; defaultOpen?: boolean; fix?: string }) {
   return (
-    <details open={defaultOpen} className="group border-b border-line py-3">
+    <details open={defaultOpen} data-fix={fix} className="group border-b border-line py-3">
       <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between font-semibold">
         {title}
         <Icon name="angle-down" className="text-faint transition-transform group-open:rotate-180" />

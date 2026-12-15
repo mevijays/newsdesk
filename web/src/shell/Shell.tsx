@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { safeColor } from '../lib/colors'
 import { useOnline, useStoredFlag } from '../lib/hooks'
 import { siteAddress } from '../lib/text'
-import { useNewStory } from '../stories/list/newStory'
+import { NewStoryProvider, useNewStory } from '../stories/list/newStory'
 import { useApp } from '../state/app'
 import { ProfileContext } from '../state/profile'
 import { SyncProvider } from '../state/sync'
 import { Avatar, buttonClass, Icon, IconButton, Menu, Modal } from '../ui'
+import { ShortcutsDialog, useShortcutsKey } from './KeyboardHelp'
 import { FocusContext } from './layout'
 import { Sidebar } from './Sidebar'
 import { SyncIndicator } from './SyncIndicator'
@@ -20,6 +21,8 @@ export function Shell() {
   const [collapsed, setCollapsed] = useStoredFlag('newsdesk.sidebar.collapsed')
   const [drawerAt, setDrawerAt] = useState<string | null>(null)
   const [focus, setFocus] = useState(false)
+  const [shortcuts, setShortcuts] = useState(false)
+  useShortcutsKey(useCallback(() => setShortcuts(true), []))
   const { key, pathname } = useLocation()
   const online = useOnline()
   const known = !!profile
@@ -36,7 +39,9 @@ export function Shell() {
     <ProfileContext value={profile}>
       <SyncProvider key={profile.id} profileId={profile.id}>
       <FocusContext value={{ focus, setFocus }}>
+      <NewStoryProvider>
       <NewStoryShortcut />
+      {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
       <div className="flex min-h-screen flex-col">
         {/* Stays in view while scrolling, so nobody works on the wrong site. */}
         <div aria-hidden="true" className="sticky top-0 z-20 h-1" style={{ backgroundColor: safeColor(profile.color) }} />
@@ -44,11 +49,12 @@ export function Shell() {
           Skip to content
         </a>
         <div className="flex flex-1">
-          <div
+          <aside
+            aria-label="Sidebar"
             className={`sticky top-1 hidden h-[calc(100vh-0.25rem)] shrink-0 border-e border-line transition-[width] ${focus ? '' : 'md:block'} ${collapsed ? 'w-17' : 'w-62'}`}
           >
             <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
-          </div>
+          </aside>
           {/* Tied to one history entry, so following a link closes the drawer. */}
           {drawerAt === key && (
             <Modal
@@ -60,7 +66,7 @@ export function Shell() {
             </Modal>
           )}
           <div className="flex min-w-0 flex-1 flex-col">
-            {!focus && <TopBar onMenu={() => setDrawerAt(key)} />}
+            {!focus && <TopBar onMenu={() => setDrawerAt(key)} onShortcuts={() => setShortcuts(true)} />}
             <UnsavedNotice />
             {profile.status === 'needs_reconnect' && (
               <div className="flex flex-wrap items-center justify-between gap-3 bg-warn-wash px-4 py-3 sm:px-8">
@@ -79,20 +85,21 @@ export function Shell() {
           </div>
         </div>
       </div>
+      </NewStoryProvider>
       </FocusContext>
       </SyncProvider>
     </ProfileContext>
   )
 }
 
-function TopBar({ onMenu }: { onMenu: () => void }) {
+function TopBar({ onMenu, onShortcuts }: { onMenu: () => void; onShortcuts: () => void }) {
   const { profileId = '' } = useParams()
   const { profiles, askToQuit } = useApp()
   const navigate = useNavigate()
   const { user } = profiles.find((p) => p.id === profileId)!
   const name = user.displayName || user.username
   return (
-    <div className="flex min-h-14 items-center gap-3 border-b border-line px-4 sm:px-8">
+    <header className="flex min-h-14 items-center gap-3 border-b border-line px-4 sm:px-8">
       <IconButton icon="bars" label="Open navigation" onClick={onMenu} className="-ms-2 md:hidden" />
       <SyncIndicator />
       <Menu
@@ -110,10 +117,11 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
         items={[
           { label: 'Settings', icon: 'cog', onSelect: () => navigate(`/p/${profileId}/settings`) },
           { label: 'All profiles', icon: 'th-large', onSelect: () => navigate('/') },
+          { label: 'Keyboard shortcuts', icon: 'keyboard-o', hint: '?', onSelect: onShortcuts },
           { label: 'Quit NewsDesk', icon: 'power-off', divider: true, onSelect: askToQuit },
         ]}
       />
-    </div>
+    </header>
   )
 }
 

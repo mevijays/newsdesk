@@ -86,7 +86,8 @@ export const siteCheck = (host: string, over: Partial<SiteCheck> = {}): SiteChec
   timezone: 'Asia/Kolkata',
   gmtOffset: 5.5,
   wpVersion: '',
-  hasCompanion: false,
+  // The sites of the "several" scenario that have the NewsDesk plugin (see review.ts), and any address with "companion".
+  hasCompanion: /companion|harbourpost|samachar/.test(host),
   authorizeUrl: `https://${host}/wp-admin/authorize-application.php`,
   autoReturn: true,
   issues: [],

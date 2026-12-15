@@ -28,3 +28,13 @@ export const longDate = (d = new Date()) =>
 
 /** Addresses from a remote site are untrusted: only web links may be opened. */
 export const isWebUrl = (url: string) => /^https?:\/\//i.test(url)
+
+/**
+ * The language tag for text written by users, so screen readers read Hindi with a Hindi voice: "hi"
+ * when most letters are Devanagari, else undefined (the page's English). Hinglish is in Latin letters.
+ */
+export function langOf(text: string): 'hi' | undefined {
+  const devanagari = text.match(/[ऀ-ॿ]/g)?.length ?? 0
+  const latin = text.match(/[a-z]/gi)?.length ?? 0
+  return devanagari > latin ? 'hi' : undefined
+}

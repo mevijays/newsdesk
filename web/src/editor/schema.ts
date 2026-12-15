@@ -81,6 +81,15 @@ const ListItem = block('listItem', {
   defining: true,
   parseHTML: () => [{ tag: 'li' }],
   renderHTML: () => ['li', 0],
+  // The default Enter would put two paragraphs in one item, which this schema does not allow, so it did nothing.
+  // Enter starts the next item, or leaves the list from an empty one; Tab and Shift-Tab nest and un-nest.
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => this.editor.commands.splitListItem(this.name),
+      Tab: () => this.editor.commands.sinkListItem(this.name),
+      'Shift-Tab': () => this.editor.commands.liftListItem(this.name),
+    }
+  },
 })
 
 /** The caption of an image, table, gallery or embed, and the source line of a quote. Empty ones are not written. */

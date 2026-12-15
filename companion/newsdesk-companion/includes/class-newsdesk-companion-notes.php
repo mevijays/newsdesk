@@ -19,6 +19,7 @@ class NewsDesk_Companion_Notes {
 	const LATEST    = '_newsdesk_note_at'; // Unix time of the newest note of the post, to find posts with new notes.
 	const MAX_BODY  = 2000;                // Characters.
 	const MAX_LIST  = 500;
+	const PER_PAGE  = 100; // Posts per page of the paged listing.
 	const SAME_NOTE = 600; // Seconds in which an identical note is taken for a repeat of a request whose answer was lost.
 
 	/**
@@ -102,7 +103,9 @@ class NewsDesk_Companion_Notes {
 	}
 
 	/**
-	 * Notes on posts the current account may edit, from since on, oldest first.
+	 * Notes on posts the current account may edit, from since on, oldest first,
+	 * for NewsDesk before 1.1, which asks once without a cursor. It reads the 500
+	 * posts with the newest notes, so recent work is never missed.
 	 *
 	 * @param int $since Unix time.
 	 * @return array<int, array<string, mixed>>
@@ -115,6 +118,11 @@ class NewsDesk_Companion_Notes {
 			'posts_per_page'         => self::MAX_LIST,
 			'no_found_rows'          => true,
 			'update_post_term_cache' => false,
+			'meta_key'               => self::LATEST, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one indexed key, only posts that have notes.
+			'orderby'                => array(
+				'meta_value_num' => 'DESC',
+				'ID'             => 'DESC',
+			),
 			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- one indexed key, only posts that have notes.
 			'meta_query'             => array(
 				array(
@@ -128,9 +136,95 @@ class NewsDesk_Companion_Notes {
 		if ( ! current_user_can( 'edit_others_posts' ) ) {
 			$args['author'] = get_current_user_id();
 		}
+		$notes = self::notes_of( get_posts( $args ), $since );
+		if ( count( $notes ) > self::MAX_LIST ) {
+			// Keep every note of the last second listed, so a caller that asks again
+			// from that second misses none.
+			$last  = $notes[ self::MAX_LIST - 1 ]['date'];
+			$notes = array_values(
+				array_filter(
+					$notes,
+					static function ( $n ) use ( $last ) {
+						return $n['date'] <= $last;
+					}
+				)
+			);
+		}
+		return $notes;
+	}
+
+	/**
+	 * One page of the notes from since on: those of at most $per_page posts, taken
+	 * in the order of their newest note and then their ID, after the cursor. A
+	 * note added meanwhile moves its post to the end, so a caller that follows
+	 * "next" until it is null has seen every note from since on.
+	 *
+	 * @param int    $since    Unix time.
+	 * @param string $cursor   "start", or the "next" of the previous page.
+	 * @param int    $per_page Posts per page, 1 to PER_PAGE.
+	 * @return array{notes: array<int, array<string, mixed>>, next: string|null}
+	 */
+	public static function page( $since, $cursor, $per_page ) {
+		global $wpdb;
+		$after_time = -1;
+		$after_post = 0;
+		if ( preg_match( '/^(\d+)-(\d+)$/', (string) $cursor, $m ) ) {
+			$after_time = (int) $m[1];
+			$after_post = (int) $m[2];
+		}
+		$per_page = max( 1, min( self::PER_PAGE, (int) $per_page ) );
+		$author   = current_user_can( 'edit_others_posts' ) ? 0 : get_current_user_id();
+		// One more row than asked tells whether another page follows.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a keyset page over one meta key, which WP_Query cannot express; it must always be fresh.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT p.ID AS id, CAST(m.meta_value AS UNSIGNED) AS latest
+				FROM {$wpdb->posts} p
+				INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
+				WHERE p.post_type = 'post' AND p.post_status NOT IN ('trash', 'auto-draft')
+					AND ( %d = 0 OR p.post_author = %d )
+					AND CAST(m.meta_value AS UNSIGNED) >= %d
+					AND ( CAST(m.meta_value AS UNSIGNED) > %d OR ( CAST(m.meta_value AS UNSIGNED) = %d AND p.ID > %d ) )
+				ORDER BY latest ASC, p.ID ASC
+				LIMIT %d",
+				self::LATEST,
+				$author,
+				$author,
+				(int) $since,
+				$after_time,
+				$after_time,
+				$after_post,
+				$per_page + 1
+			)
+		);
+		$rows = is_array( $rows ) ? $rows : array();
+		$next = null;
+		if ( count( $rows ) > $per_page ) {
+			$rows = array_slice( $rows, 0, $per_page );
+			$last = end( $rows );
+			$next = (int) $last->latest . '-' . (int) $last->id;
+		}
+		$ids = array();
+		foreach ( $rows as $row ) {
+			$ids[] = (int) $row->id;
+		}
+		return array(
+			'notes' => self::notes_of( $ids, $since ),
+			'next'  => $next,
+		);
+	}
+
+	/**
+	 * The notes from since on of the posts the current account may read, oldest first.
+	 *
+	 * @param int[] $post_ids Post IDs.
+	 * @param int   $since    Unix time.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function notes_of( $post_ids, $since ) {
 		$notes = array();
 		$me    = get_current_user_id();
-		foreach ( get_posts( $args ) as $post_id ) {
+		foreach ( $post_ids as $post_id ) {
 			if ( ! self::may_read( $post_id, $me ) ) {
 				continue;
 			}
@@ -146,19 +240,6 @@ class NewsDesk_Companion_Notes {
 				return array( $a['date'], $a['id'] ) <=> array( $b['date'], $b['id'] );
 			}
 		);
-		if ( count( $notes ) > self::MAX_LIST ) {
-			// Keep every note of the last second listed, so a caller that asks again
-			// from that second misses none.
-			$last  = $notes[ self::MAX_LIST - 1 ]['date'];
-			$notes = array_values(
-				array_filter(
-					$notes,
-					static function ( $n ) use ( $last ) {
-						return $n['date'] <= $last;
-					}
-				)
-			);
-		}
 		return $notes;
 	}
 

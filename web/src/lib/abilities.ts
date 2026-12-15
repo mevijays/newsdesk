@@ -42,3 +42,13 @@ export function abilities(user: RemoteUser, { hasCompanion }: { hasCompanion?: b
   if (canReview(user)) list.push({ id: 'review', allowed: true, text: "Review and approve other people's stories" })
   return list
 }
+
+/**
+ * Whether the story's SEO fields reach the site: it has the NewsDesk plugin, and the plugin did not
+ * report that the site has no SEO plugin it knows.
+ */
+export function siteHasSEO(profile: { hasCompanion?: boolean }, meta: Record<string, unknown>): boolean {
+  if (!profile.hasCompanion) return false
+  const plugin = (meta.seo as { plugin?: unknown } | undefined)?.plugin
+  return plugin !== 'none'
+}

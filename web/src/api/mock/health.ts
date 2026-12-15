@@ -2,6 +2,7 @@ import { toSiteInput } from '../../lib/siteTime'
 import type { Issue, Profile, SiteComponent, SiteHealth, SiteStats, SiteUser } from '../types'
 import type { MockContext, MockRoute } from './m3'
 import { Refused } from './newsroom'
+import { statsDays } from './rules'
 
 /*
  * Mock routes of package K: site health, statistics and signed-in users.
@@ -44,23 +45,26 @@ const notes = {
   hidden: warning('not_permitted', 'Some totals are not shown', 'Your account may not count private stories on this site, so those totals are left out.', 'An editor or administrator account sees every total.'),
 }
 
-const plugin = (slug: string, name: string, version: string, active: boolean, update = ''): SiteComponent => ({ slug, name, version, active, update })
+/** updateKnown: whether the update shown, or none, is known. The service decides it per component. */
+const plugin = (slug: string, name: string, version: string, active: boolean, update = '', updateKnown = true): SiteComponent => ({ slug, name, version, active, update, updateKnown })
 
 function plugins(withUpdates: 'all' | 'org' | 'none'): SiteComponent[] {
   const org = withUpdates !== 'none'
   return [
-    plugin('newsroom-paywall-pro/paywall', 'Newsroom Paywall Pro', '3.4.0', true, withUpdates === 'all' ? '3.5.1' : ''),
-    plugin('wordpress-seo/wp-seo', 'Yoast SEO', '24.1', true, org ? '24.3' : ''),
-    plugin('akismet/akismet', 'Akismet Anti-spam: Spam Protection', '5.7.2', true),
-    plugin('classic-editor/classic-editor', 'Classic Editor', '1.6.7', false),
-    plugin('hello', 'Hello Dolly', '1.7.2', false),
-    ...(withUpdates === 'all' ? [plugin('newsdesk-companion/newsdesk-companion', 'NewsDesk Companion', '1.0.0', true)] : []),
+    // A paid plugin: only the site's own update list (the NewsDesk plugin) knows its updates.
+    plugin('newsroom-paywall-pro/paywall', 'Newsroom Paywall Pro', '3.4.0', true, withUpdates === 'all' ? '3.5.1' : '', withUpdates === 'all'),
+    plugin('wordpress-seo/wp-seo', 'Yoast SEO', '24.1', true, org ? '24.3' : '', org),
+    plugin('akismet/akismet', 'Akismet Anti-spam: Spam Protection', '5.7.2', true, '', org),
+    plugin('classic-editor/classic-editor', 'Classic Editor', '1.6.7', false, '', org),
+    plugin('hello', 'Hello Dolly', '1.7.2', false, '', org),
+    // NewsDesk knows the newest version of its own plugin.
+    ...(withUpdates === 'all' ? [plugin('newsdesk-companion/newsdesk-companion', 'NewsDesk Companion', '1.0.0', true, '1.1.0')] : []),
   ]
 }
 
 const themes = (org: boolean): SiteComponent[] => [
-  plugin('newsline', 'Newsline', '2.3.1', true, org ? '2.4.0' : ''),
-  plugin('twentytwentyfive', 'Twenty Twenty-Five', '1.3', false, org ? '1.6' : ''),
+  plugin('newsline', 'Newsline', '2.3.1', true, org ? '2.4.0' : '', org),
+  plugin('twentytwentyfive', 'Twenty Twenty-Five', '1.3', false, org ? '1.6' : '', org),
 ]
 
 type Kind = 'companion' | 'admin' | 'limited'
@@ -199,8 +203,7 @@ export function healthRoutes(ctx: MockContext): MockRoute[] {
       'GET',
       /^profiles\/([^/]+)\/stats$/,
       (id, _, q) => {
-        const days = Number(q.get('days') ?? 30)
-        if (![7, 30, 90].includes(days)) throw new Refused(400, 'invalid', 'Choose 7, 30 or 90 days.')
+        const days = statsDays(q)
         return cached(id, `stats:${days}`, q.has('refresh'), 15 * MINUTE, () => readStats(ctx, ctx.profile(id), days))
       },
     ],

@@ -111,7 +111,7 @@ func (c *Client) ListThemes(ctx context.Context, cred core.Credentials) ([]core.
 }
 
 func (c *Client) themes(ctx context.Context, cred core.Credentials, status string) ([]core.SiteComponent, error) {
-	v := url.Values{"_fields": {"stylesheet,name,version,status"}, "per_page": {"100"}}
+	v := url.Values{"_fields": {"stylesheet,name,version,status,author"}, "per_page": {"100"}}
 	if status != "" {
 		v.Set("status", status)
 	}
@@ -123,6 +123,10 @@ func (c *Client) themes(ctx context.Context, cred core.Credentials, status strin
 		} `json:"name"`
 		Version string `json:"version"`
 		Status  string `json:"status"`
+		Author  struct {
+			Raw      string `json:"raw"`
+			Rendered string `json:"rendered"`
+		} `json:"author"`
 	}
 	if _, err := c.call(ctx, cred, http.MethodGet, "wp/v2/themes", v, nil, &wire); err != nil {
 		return nil, adminOnly(err)
@@ -136,7 +140,12 @@ func (c *Client) themes(ctx context.Context, cred core.Credentials, status strin
 		if name == "" {
 			name = w.Name.Rendered
 		}
-		out = append(out, core.SiteComponent{Slug: w.Stylesheet, Name: componentName(name, w.Stylesheet), Version: w.Version, Active: w.Status == "active"})
+		author := w.Author.Raw
+		if author == "" {
+			author = w.Author.Rendered
+		}
+		out = append(out, core.SiteComponent{Slug: w.Stylesheet, Name: componentName(name, w.Stylesheet), Version: w.Version,
+			Active: w.Status == "active", Author: plain(html.UnescapeString(author))})
 	}
 	return out, nil
 }

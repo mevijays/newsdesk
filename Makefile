@@ -2,7 +2,7 @@ VERSION ?= 0.1.0-dev
 LDFLAGS := -s -w -X newsdesk/internal/core.Version=$(VERSION)
 TARGETS := darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
 
-.PHONY: web build e2e-build build-all companion test check wp-up wp-seed wp-down dev-web
+.PHONY: web build e2e-build e2e build-all companion test check wp-up wp-seed wp-down dev-web
 
 web:
 	cd web && npm ci && npm run build
@@ -17,6 +17,10 @@ build:
 e2e-build:
 	cd web && npm run build
 	CGO_ENABLED=0 go build -tags e2etest -ldflags "$(LDFLAGS)" -o bin/newsdesk-e2e ./cmd/newsdesk
+
+# Browser tests of the whole app against the Docker WordPress sites (docs/E2E.md).
+e2e: e2e-build
+	cd web && npm run e2e
 
 build-all:
 	cd web && npm run build

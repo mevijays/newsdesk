@@ -260,6 +260,10 @@ export interface SiteComponent {
   version: string
   active: boolean
   update: string
+  /** Milestone 4: whether `update` can be trusted for this one; always sent by the service. */
+  updateKnown?: boolean
+  /** Milestone 4: the author as WordPress shows it, when read from core REST. */
+  author?: string
 }
 
 export interface SiteUser {

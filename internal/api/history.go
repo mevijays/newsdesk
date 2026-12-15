@@ -47,7 +47,7 @@ func (s *server) keepVersion(ctx context.Context, before, after core.Post, reaso
 		if within(h.recent[after.ID], now) {
 			return nil
 		}
-		vs, err := s.Store.ListPostVersions(ctx, after.ID)
+		vs, _, err := s.Store.ListPostVersionsPage(ctx, after.ID, 1, 0)
 		if err != nil {
 			return err
 		}
@@ -83,7 +83,7 @@ func (h *history) remember(id string, t, now time.Time) {
 }
 
 func (s *server) newestVersion(ctx context.Context, postID string) (*core.PostVersion, error) {
-	vs, err := s.Store.ListPostVersions(ctx, postID)
+	vs, _, err := s.Store.ListPostVersionsPage(ctx, postID, 1, 0)
 	if err != nil || len(vs) == 0 {
 		return nil, err
 	}

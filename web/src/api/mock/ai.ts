@@ -1,6 +1,7 @@
 import type { AIReviewRequest, AIRewrite, AIRewriteRequest, AISuggestion, AITest, Issue } from '../types'
 import type { MockContext, MockRoute } from './m3'
 import { Refused } from './newsroom'
+import * as R from './rules'
 
 // A pretend AI service. Words in the address choose what it does: "offline" cannot be reached, "badkey" refuses
 // the key, "slow" takes a long time. Review finds the mistakes listed below, in English, Hindi and Hinglish.
@@ -185,21 +186,22 @@ export function aiRoutes(ctx: MockContext): MockRoute[] {
     [
       'PUT',
       /^settings\/ai-key$/,
-      (_, b: { key?: string }) => {
-        if (!b.key?.trim()) throw new Refused(400, 'invalid', 'Enter the key. To remove the stored key, use Remove.')
+      (_, b) => {
+        R.aiKey(b)
         if (!ctx.settings().aiBaseUrl) throw new Refused(400, 'invalid', 'Save the AI address first, then the key.')
         ctx.settings().aiKeySet = true
+        return R.answer(204)
       },
     ],
     ['DELETE', /^settings\/ai-key$/, () => void (ctx.settings().aiKeySet = false)],
     [
       'POST',
       /^ai\/test$/,
-      async (_, b: { baseUrl: string; model: string; key?: string }): Promise<AITest> => {
+      async (_, raw): Promise<AITest> => {
+        const b = R.aiTest(raw)
         await wait(b.baseUrl.includes('slow') ? 4000 : 700)
         const models = ['llama3.2:3b', 'mistral-nemo', 'qwen2.5:7b']
         count('test', '')
-        if (!b.baseUrl) throw new Refused(400, 'invalid', 'Enter the AI address.')
         if (b.baseUrl.includes('offline'))
           return {
             ok: false,
@@ -245,11 +247,14 @@ export function aiRoutes(ctx: MockContext): MockRoute[] {
         return { ok: true, model: b.model || models[0]!, reply: 'OK', millis: 640, models, issue: null }
       },
     ],
-    ['GET', /^ai\/usage$/, (_, __, q) => ({ since: new Date(Date.now() - Number(q.get('days') ?? 30) * 86_400_000).toISOString(), ...usage })],
+    ['GET', /^ai\/usage$/, (_, __, q) => ({ since: new Date(Date.now() - R.aiUsageDays(q) * 86_400_000).toISOString(), ...usage })],
     [
       'POST',
       /^ai\/review$/,
-      async (_, b: AIReviewRequest) => {
+      async (_, raw) => {
+        const b = R.aiReview(raw) as AIReviewRequest
+        b.paragraphs ??= []
+        b.title ??= ''
         const s = configured()
         await wait(s.aiBaseUrl.includes('slow') ? 6000 : 1200)
         count('review', b.title + b.paragraphs.map((p) => p.text).join(' '))
@@ -259,7 +264,8 @@ export function aiRoutes(ctx: MockContext): MockRoute[] {
     [
       'POST',
       /^ai\/rewrite$/,
-      (_, b: AIRewriteRequest) => {
+      (_, raw) => {
+        const b = R.aiRewrite(raw) as AIRewriteRequest
         const s = configured()
         count(`rewrite:${b.mode}`, b.text)
         return stream(rewriteText(b), s.aiBaseUrl.includes('slow'))

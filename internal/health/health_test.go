@@ -273,11 +273,11 @@ func TestHealthWithCompanion(t *testing.T) {
 	seen := time.Date(2026, 12, 11, 5, 58, 0, 0, time.UTC)
 	w.wp.companion = &core.CompanionSite{Version: "1.0.0", WPVersion: "6.8", WPUpdate: "7.2", PHPVersion: "8.3.1",
 		Plugins: []core.SiteComponent{
-			{Slug: "zeta/zeta", Name: "Zeta", Version: "1"},
-			{Slug: "premium/premium", Name: "Premium SEO", Version: "2.0", Active: true, Update: "2.1"},
-			{Slug: "newsdesk/newsdesk", Name: "NewsDesk", Version: "1.0.0", Active: true},
+			{Slug: "zeta/zeta", Name: "Zeta", Version: "1", UpdateKnown: true},
+			{Slug: "premium/premium", Name: "Premium SEO", Version: "2.0", Active: true, Update: "2.1", UpdateKnown: true},
+			{Slug: "newsdesk/newsdesk", Name: "NewsDesk", Version: "1.0.0", Active: true, UpdateKnown: true},
 		},
-		Themes:           []core.SiteComponent{{Slug: "tt5", Name: "Twenty Twenty-Five", Version: "1.3", Active: true, Update: "1.6"}},
+		Themes:           []core.SiteComponent{{Slug: "tt5", Name: "Twenty Twenty-Five", Version: "1.3", Active: true, Update: "1.6", UpdateKnown: true}},
 		UpdatesCheckedAt: new(seen.Add(-6 * time.Hour)),
 		Features:         []string{"notes", "lock", "users", "health"}}
 	w.wp.users = []core.SiteUser{{ID: 2, DisplayName: "Asha", LastSeen: &seen, Sessions: 1}}
@@ -340,7 +340,8 @@ func TestHealthWithoutCompanion(t *testing.T) {
 		{Slug: "hello-dolly/hello", Name: "Hello Dolly", Version: "1.7.2", Active: true},
 		{Slug: "gold/gold", Name: "Gold Paywall", Version: "3.0", Active: true},
 	}
-	themes := []core.SiteComponent{{Slug: "twentytwentyfive", Name: "TT5", Version: "1.3", Active: true}, {Slug: "twentytwentyfour", Name: "TT4", Version: "1.7"}}
+	themes := []core.SiteComponent{{Slug: "twentytwentyfive", Name: "TT5", Version: "1.3", Active: true, Author: "the WordPress team"},
+		{Slug: "twentytwentyfour", Name: "TT4", Version: "1.7", Author: "The WordPress  Team"}}
 
 	t.Run("admin, wordpress.org off", func(t *testing.T) {
 		w := newWorld(t, core.Profile{WPVersion: "6.8"})
@@ -382,7 +383,7 @@ func TestHealthWithoutCompanion(t *testing.T) {
 			t.Errorf("issues %+v", h.Issues)
 		}
 		// Only file names and versions leave the computer.
-		calls := w.org.calls()
+		calls := slices.DeleteFunc(w.org.calls(), func(c orgRequest) bool { return strings.HasPrefix(c.path, "/themes/info/") })
 		if len(calls) != 3 {
 			t.Fatalf("calls %+v", calls)
 		}
@@ -497,7 +498,7 @@ func TestCompanionUpdatesOnlyKnownWhenChecked(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t, core.Profile{Timezone: "Asia/Kolkata"})
-			w.wp.companion = &core.CompanionSite{Version: "1.0.0", WPVersion: "7.2", Plugins: []core.SiteComponent{{Slug: "a/a", Name: "A", Version: "1"}},
+			w.wp.companion = &core.CompanionSite{Version: "1.0.0", WPVersion: "7.2", Plugins: []core.SiteComponent{{Slug: "a/a", Name: "A", Version: "1", UpdateKnown: tc.checked != nil}},
 				Themes: []core.SiteComponent{}, UpdatesCheckedAt: tc.checked, Features: []string{"health"}}
 			h := w.site(true)
 			flagged := slices.ContainsFunc(h.Issues, func(i core.Issue) bool { return i.Title == "Updates are not known" })

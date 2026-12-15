@@ -371,17 +371,14 @@ func (s *server) deletePost(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if p.Status != core.StatusTrash {
+	// The store checks again in its transaction: the sync engine does not take
+	// the story lock and may restore or queue the story meanwhile.
+	switch err := s.Store.DeleteTrashedPost(ctx, id); {
+	case errors.Is(err, core.ErrStale):
 		return &apiError{http.StatusConflict, "stale", "Only a story in the trash can be removed for good.", nil}
-	}
-	items, err := s.Store.ListOutbox(ctx, p.ProfileID)
-	if err != nil {
-		return err
-	}
-	if p.SyncState == core.SyncQueued || slices.ContainsFunc(items, func(i core.OutboxItem) bool { return i.PostID == id }) {
+	case errors.Is(err, core.ErrBusy):
 		return &apiError{http.StatusConflict, "stale", "This story is still on its way to the site. Remove it once that is done.", nil}
-	}
-	if err := s.Store.DeletePost(ctx, id); err != nil {
+	case err != nil:
 		return err
 	}
 	s.Sync.Changed(p.ProfileID)
@@ -447,19 +444,33 @@ func copyTitle(title string) string {
 	return title + suffix
 }
 
+// listVersions defaults to 100 entries, more than the engine keeps, so that a
+// client that does not page sees the whole history.
 func (s *server) listVersions(w http.ResponseWriter, r *http.Request) error {
+	q, err := query(r, "limit", "offset")
+	if err != nil {
+		return err
+	}
+	limit, err := number(q, "limit", 1, 200, 100)
+	if err != nil {
+		return err
+	}
+	offset, err := number(q, "offset", 0, 1<<30, 0)
+	if err != nil {
+		return err
+	}
 	id := r.PathValue("id")
 	if _, err := s.Store.GetPost(r.Context(), id); err != nil {
 		return err
 	}
-	vs, err := s.Store.ListPostVersions(r.Context(), id)
+	vs, total, err := s.Store.ListPostVersionsPage(r.Context(), id, limit, offset)
 	if err != nil {
 		return err
 	}
 	if vs == nil {
 		vs = []core.PostVersion{}
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{"items": vs})
+	return writeJSON(w, http.StatusOK, map[string]any{"items": vs, "total": total})
 }
 
 func (s *server) getVersion(w http.ResponseWriter, r *http.Request) error {

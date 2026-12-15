@@ -239,7 +239,7 @@ func TestHistory(t *testing.T) {
 	e.fail("GET", fmt.Sprintf("/api/posts/%s/versions/%d", other.ID, vs[0].ID), "", 404, "not_found")
 	e.fail("GET", "/api/posts/"+other.ID+"/versions/x", "", 404, "not_found")
 	e.fail("GET", "/api/posts/none/versions", "", 404, "not_found")
-	if b := e.do(e.apiRequest("GET", "/api/posts/"+other.ID+"/versions", "")).Body.String(); b != `{"items":[]}` {
+	if b := e.do(e.apiRequest("GET", "/api/posts/"+other.ID+"/versions", "")).Body.String(); b != `{"items":[],"total":0}` {
 		t.Fatal(b)
 	}
 }

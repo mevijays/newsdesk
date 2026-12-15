@@ -37,6 +37,7 @@ func TestLiveCompanion(t *testing.T) {
 		t.Run("lock", func(t *testing.T) { companionLock(t, l, creds) })
 		t.Run("notes", func(t *testing.T) { companionNotes(t, l, creds) })
 		t.Run("notes after publishing", func(t *testing.T) { companionNotesPublished(t, l, creds) })
+		t.Run("notes of many stories", func(t *testing.T) { companionNotesPaged(t, l, creds) })
 		t.Run("seo", func(t *testing.T) { companionSEO(t, l, creds) })
 	})
 }
@@ -304,6 +305,92 @@ func companionNotesPublished(t *testing.T, l live, creds map[string]core.Credent
 		if err != nil || slices.ContainsFunc(notes, func(n core.RemoteNote) bool { return n.PostID == other.ID }) {
 			t.Errorf("%s sees notes on the editor's story: %v", user, err)
 		}
+	}
+}
+
+// companionNotesPaged: with more stories with notes than fit a page, every note
+// arrives once, the stories in the order of their newest note, and a story
+// with a new note comes last. Apps without paging still get one list.
+func companionNotesPaged(t *testing.T, l live, creds map[string]core.Credentials) {
+	ctx := t.Context()
+	since := time.Now().Add(-time.Minute)
+	tag := "Paged " + unique()
+	var posts []int64
+	want := map[int64]bool{}
+	for i := range 12 {
+		p := l.createAs(t, "author", core.PostWrite{Title: new(fmt.Sprintf("%s %d", tag, i)), Content: new("<p>x</p>"), Status: new(core.StatusPending)})
+		posts = append(posts, p.ID)
+		for j := range 1 + i%3 {
+			n, err := l.client.AddNote(ctx, creds["editor"], p.ID, core.NoteNote, fmt.Sprintf("%s note %d.%d", tag, i, j))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want[n.ID] = true
+		}
+	}
+	// A new note on the first story, a second later, moves it to the end.
+	time.Sleep(1100 * time.Millisecond) // the plugin orders by the second
+	last, err := l.client.AddNote(ctx, creds["chief"], posts[0], core.NoteApproved, tag+" later")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want[last.ID] = true
+
+	ours := func(notes []core.RemoteNote) []core.RemoteNote {
+		return slices.DeleteFunc(notes, func(n core.RemoteNote) bool { return !slices.Contains(posts, n.PostID) })
+	}
+	got := map[int64]bool{}
+	pageOf := map[int64]int{}
+	cursor, pages := "", 0
+	for {
+		notes, next, err := l.client.ListNotesPage(ctx, creds["editor"], since, cursor, 5)
+		if err != nil {
+			t.Fatalf("page %d: %v", pages, err)
+		}
+		pages++
+		for _, n := range ours(notes) {
+			if got[n.ID] {
+				t.Errorf("note %d came twice", n.ID)
+			}
+			got[n.ID] = true
+			if page, ok := pageOf[n.PostID]; ok && page != pages {
+				t.Errorf("the notes of story %d came on pages %d and %d", n.PostID, page, pages)
+			}
+			pageOf[n.PostID] = pages
+		}
+		if next == "" {
+			break
+		}
+		if pages > 50 {
+			t.Fatal("no end to the pages")
+		}
+		cursor = next
+	}
+	if !maps.Equal(got, want) || pages < 3 {
+		t.Errorf("%d pages, %d of %d notes", pages, len(got), len(want))
+	}
+	if len(pageOf) != 12 || pageOf[posts[0]] != slices.Max(slices.Collect(maps.Values(pageOf))) || pageOf[posts[1]] != 1 {
+		t.Errorf("stories on pages %v, want the first one (%d) on the last", pageOf, posts[0])
+	}
+	all, err := l.client.ListNotes(ctx, creds["editor"], since)
+	if err != nil || len(ours(all)) != len(want) {
+		t.Errorf("ListNotes: %d of %d, %v", len(ours(all)), len(want), err)
+	}
+	// The author edits these stories, so reads their notes too.
+	mine, err := l.client.ListNotes(ctx, creds["author"], since)
+	if err != nil || len(ours(mine)) != len(want) {
+		t.Errorf("the author sees %d of %d notes, %v", len(ours(mine)), len(want), err)
+	}
+	// An app without paging sends no cursor and gets one list, as from plugin 1.0.
+	var old []core.RemoteNote
+	err = l.client.companion(ctx, creds["editor"], http.MethodGet, "notes", url.Values{"since": {since.UTC().Format(time.RFC3339)}}, nil, &old)
+	if err != nil || len(ours(old)) != len(want) {
+		t.Errorf("without a cursor: %d of %d, %v", len(ours(old)), len(want), err)
+	}
+	// A wrong cursor is refused, not read as the start.
+	_, _, err = l.client.ListNotesPage(ctx, creds["editor"], since, "12-x", 5)
+	if apiCode(err) != "rest_invalid_param" {
+		t.Errorf("bad cursor: %v", err)
 	}
 }
 

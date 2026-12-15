@@ -3,10 +3,12 @@ import { SEOSection } from '../../companion/SEOSection'
 import { seoOf } from '../../companion/seo'
 import { can } from '../../lib/abilities'
 import { formatSite, localTimeIfDifferent, zoneName } from '../../lib/siteTime'
-import { Badge, Button, Field, Icon, Select, StatusDot, Switch } from '../../ui'
+import { Badge, Button, Field, Icon, Select, StatusDot, Switch, TextArea } from '../../ui'
 import type { Edits, Fields, FullPost } from '../fields'
 import { canMakeSticky, canTrashStory } from '../publishing'
 import { statusText, statusTone, syncWords } from '../words'
+import { Checklist, type ChecklistResult } from '../checklist/Checklist'
+import type { FixTarget } from '../checklist/rules'
 import { Categories, FeaturedImage, PanelSection, SlugField, Tags } from './panelParts'
 
 interface Props {
@@ -21,6 +23,9 @@ interface Props {
   onPickFeatured: () => void
   onHistory: () => void
   onTrash: () => void
+  /** The pre-publish checklist; left out for stories this account cannot change. */
+  checklist?: ChecklistResult
+  onFix: (target: FixTarget) => void
 }
 
 const languages = [
@@ -30,7 +35,7 @@ const languages = [
   ['hinglish', 'Hinglish'],
 ] as const
 
-export function SidePanel({ post, fields, profile, categories, tags, featured, readOnly, onChange, onPickFeatured, onHistory, onTrash }: Props) {
+export function SidePanel({ post, fields, profile, categories, tags, featured, readOnly, onChange, onPickFeatured, onHistory, onTrash, checklist, onFix }: Props) {
   const sync = syncWords[post.syncState]
   const local = post.scheduledAt && localTimeIfDifferent(post.scheduledAt, profile)
   return (
@@ -70,13 +75,18 @@ export function SidePanel({ post, fields, profile, categories, tags, featured, r
           )}
         </div>
       </PanelSection>
-      <PanelSection title="Categories">
+      {checklist && (
+        <PanelSection title="Ready to publish?">
+          <Checklist list={checklist} title="Ready to publish?" compact onFix={onFix} className="border-0 p-0" />
+        </PanelSection>
+      )}
+      <PanelSection title="Categories" fix="categories">
         <Categories all={categories} value={fields.categories} readOnly={readOnly} onChange={(c) => onChange({ categories: c })} />
       </PanelSection>
       <PanelSection title="Tags">
         <Tags all={tags} value={fields.tags} readOnly={readOnly} onChange={(t) => onChange({ tags: t })} />
       </PanelSection>
-      <PanelSection title="Featured image">
+      <PanelSection title="Featured image" fix="featured">
         <FeaturedImage
           image={featured}
           missing={!!fields.featuredMediaId && !featured}
@@ -86,20 +96,13 @@ export function SidePanel({ post, fields, profile, categories, tags, featured, r
           onRemove={() => onChange({ featuredMediaId: '' })}
         />
       </PanelSection>
-      <PanelSection title="Summary" defaultOpen={!!fields.excerpt}>
+      <PanelSection title="Summary" defaultOpen={!!fields.excerpt} fix="excerpt">
         <Field label={<span className="sr-only">Summary</span>} hint="Shown in lists and when the story is shared. Leave it empty to use the first lines.">
-          <textarea
-            dir="auto"
-            rows={3}
-            value={fields.excerpt}
-            readOnly={readOnly}
-            onChange={(e) => onChange({ excerpt: e.target.value })}
-            className="block w-full rounded-md border border-edge bg-surface px-3 py-2 text-base/7"
-          />
+          <TextArea rows={3} value={fields.excerpt} readOnly={readOnly} onChange={(e) => onChange({ excerpt: e.target.value })} />
         </Field>
       </PanelSection>
       {profile.hasCompanion && (
-        <PanelSection title="Search engines (SEO)" defaultOpen={hasSEO(fields)}>
+        <PanelSection title="Search engines (SEO)" defaultOpen={hasSEO(fields)} fix="seo">
           <SEOSection meta={fields.meta} headline={fields.title} readOnly={readOnly} onChange={(meta) => onChange({ meta })} />
         </PanelSection>
       )}

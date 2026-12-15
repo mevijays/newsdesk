@@ -72,7 +72,7 @@ export function StoriesPage() {
             >
               {t.id === 'attention' && <Icon name="exclamation-circle" />}
               {t.label}
-              {n !== undefined && <span className="text-sm tabular-nums opacity-80">{n.toLocaleString()}</span>}
+              {n !== undefined && <span className="text-sm font-normal tabular-nums">{n.toLocaleString()}</span>}
             </Link>
           )
         })}

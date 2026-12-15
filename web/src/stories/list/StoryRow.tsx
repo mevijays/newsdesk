@@ -4,6 +4,7 @@ import { errorText } from '../../api/client'
 import { stories } from '../../api/stories'
 import type { Post, Profile } from '../../api/types'
 import { siteWhen } from '../../lib/siteTime'
+import { langOf } from '../../lib/text'
 import { Badge, Button, Dialog, Icon, Menu, useToast, type MenuItem } from '../../ui'
 import { canTrashStory } from '../publishing'
 import { headline, needsAttention, statusText, statusTone, syncWords } from '../words'
@@ -69,7 +70,7 @@ export const StoryRow = memo(function StoryRow({ post: p, profile, onChanged }: 
   return (
     <li className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-1 border-b border-line px-1 py-3.5 sm:grid-cols-[1fr_9rem_11rem_auto]">
       <div className="col-start-1 row-span-2 row-start-1 min-w-0 sm:row-span-1">
-        <Link to={`${base}/${p.id}`} dir="auto" className="font-serif text-lg/7 font-semibold hover:underline">
+        <Link to={`${base}/${p.id}`} dir="auto" lang={langOf(p.title)} className="font-serif text-lg/7 font-semibold hover:underline">
           {headline(p.title)}
         </Link>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-soft">
@@ -109,7 +110,7 @@ export const StoryRow = memo(function StoryRow({ post: p, profile, onChanged }: 
           }
         >
           <p>
-            <strong dir="auto">{headline(p.title)}</strong> and its history are removed from this computer. You cannot undo this.
+            <strong dir="auto" lang={langOf(p.title)}>{headline(p.title)}</strong> and its history are removed from this computer. You cannot undo this.
           </p>
           {p.wpId > 0 && <p className="mt-2 text-soft">The copy in the site’s trash stays there.</p>}
         </Dialog>

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"newsdesk/internal/core"
+	"newsdesk/internal/wp"
 )
 
 func (e *env) start(body string) connectionView {
@@ -243,7 +244,9 @@ func TestConnectManual(t *testing.T) {
 	if !reflect.DeepEqual(e.sync.syncNow, []string{c.Profile.ID}) {
 		t.Fatalf("no first sync: %v", e.sync.syncNow)
 	}
-	if len(c.Check.Issues) != 1 || c.Check.Issues[0].Code != core.IssueNoUpload || c.Check.Issues[0].Severity != "warning" {
+	// One wording for what an account cannot do: the WordPress client's.
+	if want := wp.AccountIssues(core.RemoteUser{Capabilities: map[string]bool{"edit_posts": true}}); !reflect.DeepEqual(c.Check.Issues, want) ||
+		want[0].Code != core.IssueNoUpload || want[0].Severity != "warning" {
 		t.Fatalf("bob cannot upload: %+v", c.Check.Issues)
 	}
 	e.fail("POST", "/api/profiles/connect/none/manual", `{"username":"a","appPassword":"b"}`, 404, "not_found")

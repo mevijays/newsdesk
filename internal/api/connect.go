@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"newsdesk/internal/core"
+	"newsdesk/internal/wp"
 )
 
 const (
@@ -404,7 +405,7 @@ func (s *server) saveConnection(ctx context.Context, c *connection, user core.Re
 
 	p = normal(p)
 	check := c.check
-	check.Issues = append(append([]core.Issue{}, check.Issues...), accountWarnings(user)...)
+	check.Issues = append(append([]core.Issue{}, check.Issues...), wp.AccountIssues(user)...)
 	s.mu.Lock()
 	c.view.State, c.view.Profile, c.view.Check = complete, &p, &check
 	s.mu.Unlock()
@@ -470,21 +471,6 @@ func (s *server) setSecret(ctx context.Context, name, value string) error {
 		return err
 	}
 	return s.Secrets.Set(ctx, name, value)
-}
-
-// accountWarnings explains what this account cannot do.
-func accountWarnings(u core.RemoteUser) []core.Issue {
-	switch {
-	case !u.Capabilities["edit_posts"]:
-		return []core.Issue{{Code: core.IssueNoWrite, Severity: "warning", Title: "This account cannot write posts",
-			Detail: "WordPress does not let " + u.Username + " create posts on this site.",
-			Fix:    "Ask the site administrator for a role that can write posts, such as Author."}}
-	case !u.Capabilities["upload_files"]:
-		return []core.Issue{{Code: core.IssueNoUpload, Severity: "warning", Title: "This account cannot upload images",
-			Detail: "You can write stories, but WordPress will refuse images from " + u.Username + ".",
-			Fix:    "Ask the site administrator for a role that can upload files, such as Author."}}
-	}
-	return nil
 }
 
 // connectDone is the page after the callback. The ID is random and the page

@@ -17,7 +17,7 @@ interface FieldProps {
   className?: string
 }
 
-/** Labels the one Input or Select inside it and links its hint and error text. */
+/** Labels the one Input, Select or TextArea inside it and links its hint and error text. */
 export function Field({ label, hint, error, children, className }: FieldProps) {
   const id = useId()
   const describedBy = cx(!!hint && `${id}-hint`, !!error && `${id}-error`) || undefined
@@ -57,6 +57,11 @@ function useControl() {
 export function Input({ className, ...rest }: ComponentProps<'input'>) {
   const { border, ...aria } = useControl()
   return <input dir="auto" {...aria} {...rest} className={cx(control, border, className)} />
+}
+
+export function TextArea({ className, ...rest }: ComponentProps<'textarea'>) {
+  const { border, ...aria } = useControl()
+  return <textarea dir="auto" {...aria} {...rest} className={cx(control, border, 'py-2 text-base/7', className)} />
 }
 
 export function Select({ className, children, ...rest }: ComponentProps<'select'>) {

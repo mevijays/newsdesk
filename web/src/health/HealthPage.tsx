@@ -211,7 +211,7 @@ function Components({ title, items, updatesKnown }: { title: string; items: Site
                   <td className="py-2">
                     {c.update ? (
                       <Badge tone="warn">{c.update} available</Badge>
-                    ) : updatesKnown ? (
+                    ) : (c.updateKnown ?? updatesKnown) ? (
                       <span className="text-soft">Up to date</span>
                     ) : (
                       <span className="text-faint">Not known</span>

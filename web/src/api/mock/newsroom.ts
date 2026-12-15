@@ -1,6 +1,8 @@
 // Stories, images and sending for the pretend service. A small stand-in for the sync engine:
 // submitted stories wait in the outbox, are "sent" after a moment, and come back as synced.
 import type { Issue, Media, OutboxEntry, Post, PostStatus, PostVersion, Profile, RemotePost, SiteMedia, SitePost, Term } from '../types'
+import * as R from './rules'
+import { Refused } from './rules'
 import * as seed from './seed'
 
 export type Flag = 'offline' | 'slow' | 'stale' | 'flaky' | 'large'
@@ -22,14 +24,7 @@ export interface Desk {
   touched: string[]
 }
 
-export class Refused {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    readonly message: string,
-    readonly issue?: Issue,
-  ) {}
-}
+export { Refused }
 const notFound = () => new Refused(404, 'not_found', 'That item no longer exists.')
 const stale = () => new Refused(409, 'stale', 'This story was changed somewhere else.')
 
@@ -116,6 +111,18 @@ function largeStories(): seed.StorySeed[] {
     categories: [1 + (i % 11)],
     language: 'en',
   }))
+}
+
+/** As the service's housekeeping: the newest 50 versions of a story, and the newest of each of the last 30 days. */
+export function keepVersions(newestFirst: PostVersion[], now: number): PostVersion[] {
+  const days = new Set<number>()
+  return newestFirst.filter((v, i) => {
+    const t = Date.parse(v.createdAt)
+    const day = Math.floor(t / 86_400_000)
+    const first = !days.has(day)
+    days.add(day)
+    return i < 50 || (first && t >= now - 30 * 86_400_000)
+  })
 }
 
 export function seedDesk(profile: Profile, flags: Flag[]): Desk {
@@ -216,6 +223,7 @@ export function newsroom(
   const addVersion = (desk: Desk, p: MockPost, reason: PostVersion['reason'], text = p) => {
     const list = (desk.versions[p.id] ??= [])
     list.unshift({ id: desk.next++, postId: p.id, title: text.title, content: text.content, reason, createdAt: new Date().toISOString() })
+    desk.versions[p.id] = keepVersions(list, Date.now())
   }
 
   /** Moves the pretend outbox on. Runs before every answer. */
@@ -300,12 +308,11 @@ export function newsroom(
   }
 
   const list = (profileId: string, _: unknown, q: URLSearchParams) => {
+    const { asc, author, category, limit, offset, search: words } = R.postQuery(q)
     const desk = getDesk(profileId)
     const statuses = q.getAll('status')
     const syncs = q.getAll('sync')
-    const search = q.get('search')?.toLowerCase().trim()
-    const author = Number(q.get('author') ?? 0)
-    const category = Number(q.get('category') ?? 0)
+    const search = words.toLowerCase()
     let items = desk.posts.filter(
       (p) =>
         (!statuses.length || statuses.includes(p.status)) &&
@@ -317,12 +324,8 @@ export function newsroom(
     const sort = q.get('sort') ?? 'updated'
     const key = (p: MockPost) =>
       sort === 'title' ? p.title.toLowerCase() : sort === 'scheduled' ? (p.scheduledAt ?? '9') : sort === 'published' ? (p.publishedAt ?? '0') : p.updatedAt
-    const dir = q.get('asc') === '1' ? 1 : -1
+    const dir = asc ? 1 : -1
     items = [...items].sort((a, b) => (key(a) < key(b) ? -dir : key(a) > key(b) ? dir : 0))
-    const offset = Number(q.get('offset') ?? 0)
-    const limit = Number(q.get('limit') ?? 50)
-    // As the service: a limit outside 1 to 200 is refused, not cut down.
-    if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Refused(400, 'invalid', 'The parameter "limit" must be a whole number from 1 to 200.')
     return { items: items.slice(offset, offset + limit).map(listItem), total: items.length }
   }
 
@@ -352,9 +355,16 @@ export function newsroom(
     return p
   }
 
-  const patch = (id: string, body: Partial<MockPost> & { revision: number; reason?: string }) => {
+  /** The featured image must be in the story's own site library, as in the service. */
+  const ownPicture = (profileId: string, fields: { featuredMediaId?: string }) => {
+    const id = fields.featuredMediaId
+    if (id && !getDesk(profileId).media.some((m) => m.id === id)) throw R.notOwnPicture()
+  }
+
+  const patch = (id: string, body: unknown) => {
+    const { revision, reason, ...fields } = R.postPatch(body)
     const [p, desk] = findPost(id)
-    const { revision, reason = 'autosave', ...fields } = body
+    ownPicture(p.profileId, fields)
     if (revision !== p.revision) throw stale()
     const differs = Object.entries(fields).some(([k, v]) => JSON.stringify(p[k as keyof MockPost]) !== JSON.stringify(v))
     const newest = desk.versions[id]?.[0]
@@ -370,13 +380,13 @@ export function newsroom(
     return p
   }
 
-  const submit = (id: string, body: { revision: number; status: PostStatus; scheduledAt?: string | null }) => {
+  const submit = (id: string, raw: unknown) => {
+    const body = R.submitRequest(raw)
     const [p, desk] = findPost(id)
     if (body.revision !== p.revision) throw stale()
     const caps = profileOf(p.profileId).user.capabilities
     if (['publish', 'future', 'private'].includes(body.status) && !caps.publish_posts && body.status !== p.remoteStatus)
       throw new Refused(422, 'no_publish_capability', issueFor('no_publish_capability').title, issueFor('no_publish_capability'))
-    if (body.status === 'future' && !body.scheduledAt) throw new Refused(400, 'invalid', 'A time is needed to schedule a story.')
     addVersion(desk, p, 'before_sync')
     Object.assign(p, { status: body.status, scheduledAt: body.status === 'future' ? body.scheduledAt : p.scheduledAt })
     queue(desk, p)
@@ -424,7 +434,8 @@ export function newsroom(
 
   const remove = (id: string) => {
     const [p, desk] = findPost(id)
-    if (p.status !== 'trash' || desk.outbox.some((e) => e.postId === id)) throw stale()
+    if (p.status !== 'trash') throw R.removeRefusals.notTrashed()
+    if (desk.outbox.some((e) => e.postId === id)) throw R.removeRefusals.stillSending()
     desk.posts = desk.posts.filter((x) => x !== p)
     changed(desk)
   }
@@ -435,7 +446,8 @@ export function newsroom(
     return { mine: p, theirs: p.theirs, base: remoteOf(p, { modified: p.remoteModified ?? p.updatedAt }) }
   }
 
-  const resolve = (id: string, { choice }: { choice: 'mine' | 'theirs' | 'copy' }) => {
+  const resolve = (id: string, body: unknown) => {
+    const choice = R.resolution(body)
     const [p, desk] = findPost(id)
     const theirs = p.theirs
     if (p.syncState !== 'conflict' || !theirs) throw stale()
@@ -472,9 +484,9 @@ export function newsroom(
   }
 
   const page = <T,>(all: T[], q: URLSearchParams, per: number, match: (x: T) => string) => {
-    const search = q.get('search')?.toLowerCase().trim()
+    const { search: words, page: n } = R.siteQuery(q)
+    const search = words.toLowerCase()
     const found = search ? all.filter((x) => match(x).toLowerCase().includes(search)) : all
-    const n = Math.max(1, Number(q.get('page') ?? 1))
     return { items: found.slice((n - 1) * per, n * per), total: found.length }
   }
 
@@ -494,23 +506,25 @@ export function newsroom(
   }
 
   const mediaList = (profileId: string, _: unknown, q: URLSearchParams) => {
+    const { limit, offset } = R.pageQuery(q, 50, 'search')
+    const search = R.searchText(q).toLowerCase()
     const desk = getDesk(profileId)
-    const search = q.get('search')?.toLowerCase().trim()
     const found = desk.media.filter((m) => !search || `${m.fileName} ${m.altText} ${m.caption} ${m.credit}`.toLowerCase().includes(search))
-    const offset = Number(q.get('offset') ?? 0)
-    return { items: found.slice(offset, offset + Number(q.get('limit') ?? 50)), total: found.length }
+    return { items: found.slice(offset, offset + limit), total: found.length }
   }
 
   const fileUrl = (id: string) => `/api/media/${id}/file`
 
   const upload = async (profileId: string, body: Blob, q: URLSearchParams) => {
+    R.params(q, 'fileName')
     const desk = getDesk(profileId)
     if (!profileOf(profileId).user.capabilities.upload_files) throw new Refused(403, 'no_upload_capability', 'This account cannot upload images.')
+    if (body.size > R.MAX_UPLOAD) throw R.uploadTooLarge()
     const read = hooks.readImage ? await hooks.readImage(body) : { width: 1200, height: 800, sha256: `${body.size}-${q.get('fileName')}` }
     if (!read || !/^image\/(jpeg|png|gif|webp)$/.test(body.type || 'image/jpeg'))
       throw new Refused(415, 'invalid', 'This file is not a picture NewsDesk can use. Use JPEG, PNG, GIF or WebP.')
     const same = desk.media.find((m) => m.sha256 === read.sha256)
-    if (same) return same
+    if (same) return R.answer(200, same) // the picture was there: not a new one
     const id = `${profileId}.u${desk.next++}`
     const m: Media = {
       id, profileId, wpId: 0, sha256: read.sha256, fileName: q.get('fileName') ?? 'image.jpg', mime: body.type || 'image/jpeg',
@@ -523,7 +537,8 @@ export function newsroom(
     return m
   }
 
-  const editImage = async (id: string, edit: Edit) => {
+  const editImage = async (id: string, raw: unknown) => {
+    const edit: Edit = R.mediaEdit(raw)
     const [m, desk] = findMedia(id)
     const newId = `${m.profileId}.e${desk.next++}`
     const size = (await hooks.editImage?.(fileUrl(id), fileUrl(newId), edit)) ?? null
@@ -542,8 +557,10 @@ export function newsroom(
 
   const removeMedia = (id: string) => {
     const [m, desk] = findMedia(id)
-    const user = desk.posts.find((p) => p.status !== 'trash' && (p.featuredMediaId === id || (m.uploadState !== 'uploaded' && p.content.includes(`newsdesk-media://${id}`))))
-    if (user) throw new Refused(409, 'in_use', `“${user.title || 'Untitled story'}” still uses this image.`)
+    // As the service: stories in the trash count too, and so does work waiting to be sent.
+    const user = desk.posts.find((p) => p.featuredMediaId === id || p.content.includes(`newsdesk-media://${id}`))
+    const sending = desk.outbox.some((e) => e.post?.featuredMediaId === id || e.post?.content?.includes(`newsdesk-media://${id}`))
+    if (user || sending) throw new Refused(409, 'in_use', 'A story still uses this picture. Remove it from the story first.')
     desk.media = desk.media.filter((x) => x !== m)
     changed(desk)
   }
@@ -571,7 +588,12 @@ export function newsroom(
   const P = '([^/]+)'
   return [
     ['GET', new RegExp(`^profiles/${P}/posts$`), (id, _, q) => (tick(id), list(id, _, q))],
-    ['POST', new RegExp(`^profiles/${P}/posts$`), (id, b) => create(id, b)],
+    ['POST', new RegExp(`^profiles/${P}/posts$`), (id, b) => {
+      const fields = R.postFields(b)
+      profileOf(id)
+      ownPicture(id, fields)
+      return create(id, fields)
+    }],
     ['GET', new RegExp(`^profiles/${P}/posts/counts$`), counts],
     ['GET', new RegExp(`^posts/${P}$`), (id) => {
       const [p, desk] = findPost(id)
@@ -591,13 +613,20 @@ export function newsroom(
     }],
     ['GET', new RegExp(`^posts/${P}/conflict$`), conflict],
     ['POST', new RegExp(`^posts/${P}/conflict$`), resolve],
-    ['GET', new RegExp(`^posts/${P}/versions$`), (id) => ({ items: (findPost(id)[1].versions[id] ?? []).map(({ content: _, ...v }) => v) })],
+    ['GET', new RegExp(`^posts/${P}/versions$`), (id, _, q) => {
+      const { limit, offset } = R.pageQuery(q, 100)
+      const all = findPost(id)[1].versions[id] ?? []
+      return { items: all.slice(offset, offset + limit).map(({ content: _c, ...v }) => v), total: all.length }
+    }],
     ['GET', new RegExp(`^posts/${P}/versions/(\\d+)$`), (id, _, __, v) => {
       const found = findPost(id)[1].versions[id]?.find((x) => x.id === Number(v))
       if (!found) throw notFound()
       return found
     }],
-    ['GET', new RegExp(`^profiles/${P}/terms$`), (id, _, q) => ({ items: getDesk(id).terms.filter((t) => t.taxonomy === q.get('taxonomy')) })],
+    ['GET', new RegExp(`^profiles/${P}/terms$`), (id, _, q) => {
+      const taxonomy = R.taxonomy(q)
+      return { items: getDesk(id).terms.filter((t) => t.taxonomy === taxonomy) }
+    }],
     ['GET', new RegExp(`^profiles/${P}/sync$`), syncStatus],
     ['POST', new RegExp(`^profiles/${P}/sync$`), (id) => {
       const desk = getDesk(id)
@@ -616,14 +645,18 @@ export function newsroom(
     ['POST', new RegExp(`^profiles/${P}/media$`), upload],
     ['GET', new RegExp(`^media/${P}$`), (id) => findMedia(id)[0]],
     ['PATCH', new RegExp(`^media/${P}$`), (id, b) => {
+      const change = R.mediaPatch(b)
       const [m, desk] = findMedia(id)
-      if (b.fileName !== undefined && m.uploadState === 'uploaded') throw new Refused(400, 'invalid', 'The file name cannot change once the image is on the site.')
-      Object.assign(m, b)
+      if (change.fileName !== undefined) {
+        if (m.wpId || m.uploadState === 'queued' || m.uploadState === 'uploaded') throw R.fileNameFixed()
+        change.fileName = R.baseName(change.fileName) + (m.fileName.match(/\.\w+$/)?.[0] ?? '')
+      }
+      Object.assign(m, change)
       changed(desk)
       return m
     }],
     ['DELETE', new RegExp(`^media/${P}$`), removeMedia],
-    ['POST', new RegExp(`^media/${P}/edit$`), editImage],
+    ['POST', new RegExp(`^media/${P}/edit$`), async (id, b) => R.answer(201, await editImage(id, b))],
     ['GET', new RegExp(`^profiles/${P}/site-media$`), (id, _, q) => (needSite(id), page(getDesk(id).siteMedia, q, 40, (x) => `${x.fileName} ${x.altText}`))],
     ['POST', new RegExp(`^profiles/${P}/site-media/(\\d+)/import$`), importMedia],
   ]

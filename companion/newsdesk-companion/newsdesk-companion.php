@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       NewsDesk Companion
  * Description:       Lets the NewsDesk desktop app show who is editing a story, who is signed in, available updates, SEO fields and review notes, and adds the News Writer role.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            NewsDesk
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'NEWSDESK_COMPANION_VERSION', '1.0.0' );
+define( 'NEWSDESK_COMPANION_VERSION', '1.1.0' );
 define( 'NEWSDESK_COMPANION_DIR', plugin_dir_path( __FILE__ ) );
 
 require_once NEWSDESK_COMPANION_DIR . 'includes/class-newsdesk-companion-roles.php';

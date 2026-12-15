@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
 import { api, ApiError, errorText } from '../api/client'
 import type { Connection, Issue } from '../api/types'
+import { cx } from '../lib/cx'
 import { isWebUrl } from '../lib/text'
 import { Button, Field, Icon, Input, IssueCard, Spinner } from '../ui'
 import { StepBody } from './FlowParts'
@@ -106,6 +107,7 @@ export function WaitStep({ conn, tabOpened, username, onSettled, onCancel }: Pro
 function ManualForm({ conn, username = '', onSettled }: Pick<Props, 'conn' | 'username' | 'onSettled'>) {
   const [name, setName] = useState(username)
   const [password, setPassword] = useState('')
+  const [shown, setShown] = useState(false)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<{ issue?: Issue; text: string }>()
@@ -139,16 +141,22 @@ function ManualForm({ conn, username = '', onSettled }: Pick<Props, 'conn' | 'us
         <Input value={name} onChange={(e) => setName(e.target.value)} autoCapitalize="none" spellCheck={false} autoComplete="off" />
       </Field>
       <Field label="Password made for NewsDesk" hint="Spaces do not matter." error={tried ? passwordError : ''}>
+        {/* Masked with CSS, not type="password": browsers would offer to keep the site's password themselves. */}
         <Input
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="xxxx xxxx xxxx xxxx xxxx xxxx"
-          className="font-mono"
+          className={cx('font-mono', !shown && password && '[-webkit-text-security:disc] [text-security:disc]')}
           autoCapitalize="none"
           spellCheck={false}
           autoComplete="off"
+          data-1p-ignore
+          data-lpignore="true"
         />
       </Field>
+      <Button type="button" variant="ghost" size="sm" aria-pressed={shown} onClick={() => setShown((v) => !v)}>
+        <Icon name={shown ? 'eye-slash' : 'eye'} /> {shown ? 'Hide password' : 'Show password'}
+      </Button>
       {failure && (
         <div role="alert">
           {failure.issue ? <IssueCard issue={failure.issue} /> : <p className="text-danger">{failure.text}</p>}

@@ -30,8 +30,17 @@ export interface EditorHandle {
   focus: () => void
   insertImages: (items: Media[]) => void
   openFind: () => void
+  /** Selects a place for the writer to fix, scrolls to it and focuses the editor. False when it is not found. */
+  reveal: (target: RevealTarget) => boolean
   ai: EditorAI
 }
+
+/** A place in the story, found by what it contains: the first image with this src and no description, the first link with this address ('' for none), the nth empty heading, or text. */
+export type RevealTarget =
+  | { kind: 'image'; src: string }
+  | { kind: 'link'; href: string }
+  | { kind: 'heading'; index: number }
+  | { kind: 'text'; find: string }
 
 /** What AI review and rewrite need from the editor. Nothing changes the text except apply and replace. */
 export interface EditorAI {

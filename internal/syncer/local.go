@@ -148,7 +148,7 @@ func attempt(p core.Post) *core.RemotePost {
 
 // keepVersion adds a history entry unless the newest one already has this text.
 func (e *Engine) keepVersion(ctx context.Context, postID, title, content, reason string) error {
-	vs, err := e.store.ListPostVersions(ctx, postID)
+	vs, _, err := e.store.ListPostVersionsPage(ctx, postID, 200, 0)
 	if err != nil {
 		return err
 	}

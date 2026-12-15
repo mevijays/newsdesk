@@ -13,7 +13,8 @@ import (
 
 // termCache keeps the site's categories and tags in memory, filled from the
 // store and refreshed from the site. A site can have tens of thousands of tags,
-// so tags are fetched only when needed or every few hours.
+// so only the most used ones are fetched every few hours, and others by ID
+// when a story from the site has them.
 type termCache struct {
 	mu       sync.Mutex
 	loaded   bool
@@ -25,7 +26,10 @@ type termCache struct {
 	catsSeen time.Time
 }
 
-const tagsEvery = 6 * time.Hour
+const (
+	tagsEvery = 6 * time.Hour
+	topTags   = 1000 // all tags of most sites; ten requests on large ones
+)
 
 var errUnknownTag = errors.New("a tag of the post is not known here")
 
@@ -137,20 +141,45 @@ func (e *Engine) refreshTerms(ctx context.Context, s *site, cred core.Credential
 	if !stale {
 		return nil
 	}
-	tags, err := e.wp.ListTerms(ctx, cred, "post_tag")
+	tags, total, err := e.wp.TopTags(ctx, cred, topTags)
 	e.note(s, err)
 	if err != nil {
 		return err
 	}
-	if err := e.store.ReplaceTerms(ctx, s.id, "post_tag", tags); err != nil {
+	if total <= len(tags) { // the whole list: tags deleted on the site go too
+		if err := e.store.ReplaceTerms(ctx, s.id, "post_tag", tags); err != nil {
+			return err
+		}
+		s.terms.mu.Lock()
+		s.terms.setTags(tags)
+		s.terms.mu.Unlock()
+	} else if err := e.rememberTags(ctx, s, tags); err != nil {
 		return err
 	}
 	s.terms.mu.Lock()
-	s.terms.setTags(tags)
 	s.terms.tagsAt = e.now()
 	s.terms.mu.Unlock()
 	e.bump(s.id)
 	return nil
+}
+
+// learnTags looks up the tags of stories from the site that are not known here.
+func (e *Engine) learnTags(ctx context.Context, s *site, cred core.Credentials, ids []int64) error {
+	var unknown []int64
+	for _, id := range ids {
+		if !s.terms.knowsTags([]int64{id}) && !slices.Contains(unknown, id) {
+			unknown = append(unknown, id)
+		}
+	}
+	if len(unknown) == 0 {
+		return nil
+	}
+	tags, err := e.wp.TagsByID(ctx, cred, unknown)
+	e.note(s, err)
+	if err != nil {
+		return err
+	}
+	return e.rememberTags(ctx, s, tags)
 }
 
 // tagIDs returns the IDs of the named tags, creating missing ones on the site.
@@ -179,11 +208,23 @@ func (e *Engine) tagIDs(ctx context.Context, s *site, cred core.Credentials, nam
 }
 
 func (e *Engine) rememberTag(ctx context.Context, s *site, id int64, name string) error {
-	s.terms.mu.Lock()
-	if _, ok := s.terms.tagName[id]; !ok {
-		s.terms.tags = append(s.terms.tags, core.Term{WPID: id, Taxonomy: "post_tag", Name: name})
+	return e.rememberTags(ctx, s, []core.Term{{WPID: id, Taxonomy: "post_tag", Name: name}})
+}
+
+// rememberTags adds tags to those known here, replacing known ones by ID.
+func (e *Engine) rememberTags(ctx context.Context, s *site, add []core.Term) error {
+	if len(add) == 0 {
+		return nil
 	}
-	s.terms.addLocked(id, name)
+	s.terms.mu.Lock()
+	for _, t := range add {
+		if i := slices.IndexFunc(s.terms.tags, func(k core.Term) bool { return k.WPID == t.WPID }); i >= 0 {
+			s.terms.tags[i] = t
+		} else {
+			s.terms.tags = append(s.terms.tags, t)
+		}
+	}
+	s.terms.setTags(s.terms.tags)
 	tags := slices.Clone(s.terms.tags)
 	s.terms.mu.Unlock()
 	defer e.bump(s.id)

@@ -199,16 +199,8 @@ func (s *server) deleteMedia(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	// A submitted story is sent as it was then, so its queued work may still need the picture.
-	items, err := s.Store.ListOutbox(ctx, m.ProfileID)
-	if err != nil {
-		return err
-	}
-	for _, i := range items {
-		if strings.Contains(string(i.Payload), m.ID) {
-			return core.ErrInUse
-		}
-	}
+	// The store also refuses while queued work names the picture: a submitted
+	// story is sent as it was then. The file goes only once the record is gone.
 	if err := s.Store.DeleteMedia(ctx, m.ID); err != nil {
 		return err
 	}

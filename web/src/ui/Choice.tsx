@@ -40,7 +40,7 @@ export function Switch({ label, hint, checked, onChange }: SwitchProps) {
 
 export interface Choice<T extends string> {
   value: T
-  label: string
+  label: ReactNode
   hint?: string
 }
 
@@ -50,9 +50,11 @@ interface RadioGroupProps<T extends string> {
   value: T
   onChange: (value: T) => void
   inline?: boolean
+  /** The chosen option takes focus when a dialog opens (data-autofocus). */
+  autoFocus?: boolean
 }
 
-export function RadioGroup<T extends string>({ legend, options, value, onChange, inline }: RadioGroupProps<T>) {
+export function RadioGroup<T extends string>({ legend, options, value, onChange, inline, autoFocus }: RadioGroupProps<T>) {
   const name = useId()
   return (
     <fieldset>
@@ -68,6 +70,7 @@ export function RadioGroup<T extends string>({ legend, options, value, onChange,
               name={name}
               value={o.value}
               checked={o.value === value}
+              data-autofocus={(autoFocus && o.value === value) || undefined}
               onChange={() => onChange(o.value)}
               className="mt-1 size-4 shrink-0 accent-accent"
             />

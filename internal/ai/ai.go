@@ -264,6 +264,9 @@ func (s *Service) Review(ctx context.Context, req core.AIReviewRequest) (core.AI
 			continue
 		}
 		for _, rs := range raw {
+			if rs.Find == rs.Replace {
+				continue // small models answer "nothing to change" this way; not a suggestion left out
+			}
 			if sug, ok := place(chunk, rs, lang); ok {
 				out.Suggestions = append(out.Suggestions, sug)
 			} else {
@@ -332,12 +335,14 @@ func place(chunk []reviewItem, rs rawSuggestion, lang string) (core.AISuggestion
 	}
 	var candidates []reviewItem
 	for _, it := range chunk {
-		if it.n == int(rs.P) {
+		if _, _, ok := locate(it.text, find, rs.Context); ok && it.n == int(rs.P) {
 			candidates = []reviewItem{it}
 		}
 	}
 	if candidates == nil {
-		// No or a wrong number: accept a find that occurs in one paragraph only.
+		// No number, or one whose paragraph lacks the text (small models often give
+		// the headline's number for the first paragraph): accept a find that occurs
+		// in one paragraph only.
 		for _, it := range chunk {
 			if _, _, ok := locate(it.text, find, rs.Context); ok {
 				candidates = append(candidates, it)

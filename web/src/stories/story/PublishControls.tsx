@@ -106,7 +106,8 @@ function SendControls({ saver, post, fields, profile, categories, featured }: Pu
   const nothingNew = post.syncState === 'synced' && !saver.unsaved && main?.id === 'update'
 
   const choose = async (move: Move) => {
-    if (move.pickTime || move.goesLive || move.takesDown) return setAsking(move)
+    // Submitting for review gets the same last look and checklist as publishing.
+    if (move.pickTime || move.goesLive || move.takesDown || move.id === 'pending') return setAsking(move)
     setBusy(true)
     await submit(move, move.status === 'future' ? post.scheduledAt : null)
     setBusy(false)

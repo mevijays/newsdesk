@@ -2,7 +2,9 @@ import { useId, useState, type ReactNode } from 'react'
 import { mediaFile } from '../../api/media'
 import type { Media, Profile, Term } from '../../api/types'
 import { formatSite, fromSiteInput, localTimeIfDifferent, quickTimes, toSiteInput, zoneName } from '../../lib/siteTime'
-import { Button, Dialog, Field, Icon, Input } from '../../ui'
+import { langOf } from '../../lib/text'
+import { Button, Dialog, Field, Input } from '../../ui'
+import { Checklist, useChecklist, useFix } from '../checklist/Checklist'
 import type { Fields } from '../fields'
 import type { Move } from '../publishing'
 import { headline } from '../words'
@@ -23,18 +25,6 @@ interface Props {
   children?: ReactNode
 }
 
-/** What is missing before readers see the story. None of it stops publishing. */
-export function warnings(fields: Fields, featured: Media | null): string[] {
-  const out: string[] = []
-  if (!fields.title.trim()) out.push('The story has no headline.')
-  if (!fields.categories.length) out.push('No category is chosen.')
-  if (!fields.featuredMediaId) out.push('There is no featured image.')
-  else if (featured && !featured.altText.trim()) out.push('The featured image has no description for people who cannot see it.')
-  const bare = fields.content.match(/<img\b[^>]*\balt=""/g)?.length ?? 0
-  if (bare) out.push(`${bare} ${bare === 1 ? 'picture' : 'pictures'} in the text ${bare === 1 ? 'has' : 'have'} no description.`)
-  return out
-}
-
 /** Confirms publishing or scheduling with a short summary, and picks the time on the site's clock. */
 export function PublishDialog({ move, fields, profile, categories, featured, scheduledAt, onClose, onConfirm, title, confirmLabel, children }: Props) {
   const quick = quickTimes(profile)
@@ -48,7 +38,8 @@ export function PublishDialog({ move, fields, profile, categories, featured, sch
   const problem = move.pickTime && (!at ? 'Choose a date and time.' : past ? 'This time has passed. Choose a later one, or publish now.' : '')
   const local = at && localTimeIfDifferent(at, profile)
   const names = categories.filter((c) => fields.categories.includes(c.wpId)).map((c) => c.name)
-  const warn = warnings(fields, featured)
+  const checklist = useChecklist({ story: fields, featured, categories, profile })
+  const fix = useFix()
 
   const confirm = async () => {
     if (problem) return
@@ -60,10 +51,11 @@ export function PublishDialog({ move, fields, profile, categories, featured, sch
     }
   }
 
+  const review = move.status === 'pending'
   const verb = move.pickTime ? 'Schedule' : move.status === 'publish' ? 'Publish' : move.label
   return (
     <Dialog
-      title={title ?? (move.pickTime ? 'Schedule this story' : 'Publish this story?')}
+      title={title ?? (move.pickTime ? 'Schedule this story' : review ? 'Submit this story for review?' : 'Publish this story?')}
       onClose={onClose}
       footer={
         <>
@@ -78,7 +70,7 @@ export function PublishDialog({ move, fields, profile, categories, featured, sch
         {featured && <img src={mediaFile(featured.id, 'thumb')} alt="" className="size-20 shrink-0 rounded-md object-cover" />}
         <dl className="min-w-0 space-y-1">
           <dt className="sr-only">Headline</dt>
-          <dd dir="auto" className="font-serif text-lg/7 font-bold">
+          <dd dir="auto" lang={langOf(fields.title)} className="font-serif text-lg/7 font-bold">
             {headline(fields.title)}
           </dd>
           <dt className="sr-only">Categories</dt>
@@ -88,7 +80,7 @@ export function PublishDialog({ move, fields, profile, categories, featured, sch
           {!move.pickTime && (
             <>
               <dt className="sr-only">When</dt>
-              <dd className="text-soft">Goes live as soon as the site answers</dd>
+              <dd className="text-soft">{review ? 'Goes to an editor for review as soon as the site answers' : 'Goes live as soon as the site answers'}</dd>
             </>
           )}
         </dl>
@@ -119,19 +111,19 @@ export function PublishDialog({ move, fields, profile, categories, featured, sch
 
       {children}
 
-      {warn.length > 0 && (
-        <div className="mt-5 rounded-md bg-warn-wash p-3">
-          <p className="font-semibold">Before you {verb.toLowerCase()}</p>
-          <ul className="mt-1 space-y-0.5">
-            {warn.map((w) => (
-              <li key={w} className="flex gap-2">
-                <Icon name="exclamation-triangle" className="mt-1 text-warn" /> {w}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1 text-sm text-soft">You can still go ahead.</p>
-        </div>
-      )}
+      <Checklist
+        list={checklist}
+        title="Before you publish"
+        className="mt-5"
+        onFix={
+          fix
+            ? (target) => {
+                onClose()
+                fix(target)
+              }
+            : undefined
+        }
+      />
     </Dialog>
   )
 }

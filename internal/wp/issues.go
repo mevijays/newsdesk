@@ -171,10 +171,13 @@ func issueNoWrite() core.Issue {
 		"Ask your site admin to give you the Contributor, Author or Editor role.")
 }
 
-// AccountIssues lists what the account cannot do, worded for the user.
+// AccountIssues lists what the account cannot do, worded for the user. They are
+// warnings: the account is connected, and WordPress refuses what it may not do.
 func AccountIssues(u core.RemoteUser) []core.Issue {
 	if !u.Capabilities["edit_posts"] {
-		return []core.Issue{issueNoWrite()}
+		i := issueNoWrite()
+		i.Severity = "warning"
+		return []core.Issue{i}
 	}
 	if !u.Capabilities["upload_files"] {
 		return []core.Issue{issueNoUpload()}

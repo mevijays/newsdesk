@@ -226,10 +226,8 @@ func (e *Engine) applyAll(ctx context.Context, s *site, cred core.Credentials, p
 	if err := e.mediaRows(ctx, s, cred, media); err != nil {
 		return err
 	}
-	if !s.terms.knowsTags(tags) {
-		if err := e.refreshTerms(ctx, s, cred, true); err != nil {
-			return err
-		}
+	if err := e.learnTags(ctx, s, cred, tags); err != nil {
+		return err
 	}
 	if err := e.authorNames(ctx, s, cred, authors); err != nil {
 		return err

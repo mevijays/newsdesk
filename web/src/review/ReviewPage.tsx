@@ -3,7 +3,7 @@ import { errorText } from '../api/client'
 import type { Post, Profile, ReviewNote } from '../api/types'
 import { can, canReview } from '../lib/abilities'
 import { siteWhen } from '../lib/siteTime'
-import { whenUsed } from '../lib/text'
+import { langOf, whenUsed } from '../lib/text'
 import { Page } from '../shell/Page'
 import { useProfile } from '../state/profile'
 import { useLive, useSync } from '../state/sync'
@@ -71,7 +71,7 @@ function QueueRow({ post: p, profile, notes }: { post: Post; profile: Profile; n
   const sync = syncWords[p.syncState]
   return (
     <li className="px-4 py-3">
-      <Link to={`/p/${profile.id}/stories/${p.id}`} dir="auto" className="font-serif text-lg/7 font-semibold hover:underline">
+      <Link to={`/p/${profile.id}/stories/${p.id}`} dir="auto" lang={langOf(p.title)} className="font-serif text-lg/7 font-semibold hover:underline">
         {headline(p.title)}
       </Link>
       <p className="mt-0.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-soft">
@@ -135,7 +135,7 @@ function Sent({ profile }: { profile: Profile }) {
             return (
               <li key={p.id} className="px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link to={`/p/${profile.id}/stories/${p.id}`} dir="auto" className="font-serif text-lg/7 font-semibold hover:underline">
+                  <Link to={`/p/${profile.id}/stories/${p.id}`} dir="auto" lang={langOf(p.title)} className="font-serif text-lg/7 font-semibold hover:underline">
                     {headline(p.title)}
                   </Link>
                   <Badge tone={look.tone} icon={look.icon}>

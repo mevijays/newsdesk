@@ -105,13 +105,17 @@ func (d *DB) ListMedia(ctx context.Context, profileID, search string, limit, off
 	return items, total, nil
 }
 
-// DeleteMedia does not remove the image file from disk; the caller must.
+// DeleteMedia does not remove the image file from disk; the caller must, after
+// this returns, so that a crash in between leaves a file without a record
+// (removed at the next start), never a record without its file. Queued work
+// holds the story as it was submitted, which may still show the picture.
 func (d *DB) DeleteMedia(ctx context.Context, id string) error {
 	err := d.write(ctx, func(tx *sql.Tx) error {
 		var used bool
 		err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM posts WHERE featured_media_id = m.id)
-			OR EXISTS (SELECT 1 FROM posts WHERE profile_id = m.profile_id AND instr(content, ?) > 0)
-			FROM media m WHERE id = ?`, core.MediaURLPrefix+id, id).Scan(&used)
+			OR EXISTS (SELECT 1 FROM posts WHERE profile_id = m.profile_id AND instr(content, ?1) > 0)
+			OR EXISTS (SELECT 1 FROM outbox WHERE profile_id = m.profile_id AND state <> 'done' AND instr(payload, m.id) > 0)
+			FROM media m WHERE id = ?2`, core.MediaURLPrefix+id, id).Scan(&used)
 		if err != nil {
 			return err
 		}

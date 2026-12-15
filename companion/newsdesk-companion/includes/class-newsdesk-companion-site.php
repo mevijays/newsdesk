@@ -134,7 +134,8 @@ class NewsDesk_Companion_Site {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
 		$stored  = get_site_transient( 'update_plugins' );
-		$updates = ( is_object( $stored ) && isset( $stored->response ) && is_array( $stored->response ) ) ? $stored->response : array();
+		$updates = self::stored_list( $stored, 'response' );
+		$current = self::stored_list( $stored, 'no_update' );
 		$out     = array();
 		foreach ( get_plugins() as $file => $data ) {
 			$update = '';
@@ -142,11 +143,14 @@ class NewsDesk_Companion_Site {
 				$update = (string) $updates[ $file ]->new_version;
 			}
 			$out[] = array(
-				'slug'    => preg_replace( '/\.php$/', '', $file ),
-				'name'    => wp_strip_all_tags( (string) $data['Name'] ),
-				'version' => (string) $data['Version'],
-				'active'  => is_plugin_active( $file ),
-				'update'  => $update,
+				'slug'        => preg_replace( '/\.php$/', '', $file ),
+				'name'        => wp_strip_all_tags( (string) $data['Name'] ),
+				'version'     => (string) $data['Version'],
+				'active'      => is_plugin_active( $file ),
+				'update'      => $update,
+				// Whether WordPress's last check covered it: plugins it could not ask
+				// about, such as paid ones without an updater, are in neither list.
+				'updateKnown' => isset( $updates[ $file ] ) || isset( $current[ $file ] ),
 			);
 		}
 		return $out;
@@ -160,7 +164,8 @@ class NewsDesk_Companion_Site {
 	 */
 	private static function themes() {
 		$stored  = get_site_transient( 'update_themes' );
-		$updates = ( is_object( $stored ) && isset( $stored->response ) && is_array( $stored->response ) ) ? $stored->response : array();
+		$updates = self::stored_list( $stored, 'response' );
+		$current = self::stored_list( $stored, 'no_update' );
 		$active  = array( get_stylesheet(), get_template() );
 		$out     = array();
 		foreach ( wp_get_themes() as $slug => $theme ) {
@@ -169,13 +174,26 @@ class NewsDesk_Companion_Site {
 				$update = (string) $updates[ $slug ]['new_version'];
 			}
 			$out[] = array(
-				'slug'    => (string) $slug,
-				'name'    => wp_strip_all_tags( (string) $theme->get( 'Name' ) ),
-				'version' => (string) $theme->get( 'Version' ),
-				'active'  => in_array( (string) $slug, $active, true ),
-				'update'  => $update,
+				'slug'        => (string) $slug,
+				'name'        => wp_strip_all_tags( (string) $theme->get( 'Name' ) ),
+				'version'     => (string) $theme->get( 'Version' ),
+				'active'      => in_array( (string) $slug, $active, true ),
+				'update'      => $update,
+				'updateKnown' => isset( $updates[ $slug ] ) || isset( $current[ $slug ] ),
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * One list of WordPress's stored update check: "response" (updates) or
+	 * "no_update" (checked and current).
+	 *
+	 * @param mixed  $stored The site transient.
+	 * @param string $key    Which list.
+	 * @return array<string, mixed>
+	 */
+	private static function stored_list( $stored, $key ) {
+		return ( is_object( $stored ) && isset( $stored->$key ) && is_array( $stored->$key ) ) ? $stored->$key : array();
 	}
 }

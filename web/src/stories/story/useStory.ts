@@ -27,18 +27,28 @@ export function useStory(saver: StorySaver) {
   }, [change, saver])
 
   const [stats, setStats] = useState(() => storyStats(view.load.content))
+  // The text as typed, a moment after typing stops, for counts and the checklist.
+  const [content, setContent] = useState(view.load.content)
   const statsTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const countSoon = () => {
     clearTimeout(statsTimer.current)
-    statsTimer.current = setTimeout(() => setStats(storyStats(saver.currentText().content)), 500)
+    statsTimer.current = setTimeout(() => {
+      const text = saver.currentText().content
+      setStats(storyStats(text))
+      setContent(text)
+    }, 500)
   }
-  useEffect(() => setStats(storyStats(view.load.content)), [view.load.content])
+  useEffect(() => {
+    setStats(storyStats(view.load.content))
+    setContent(view.load.content)
+  }, [view.load.content])
   useEffect(() => () => clearTimeout(statsTimer.current), [])
 
   return {
     view,
     editor,
     stats,
+    content,
     onTextChange: () => {
       saver.textChanged()
       countSoon()

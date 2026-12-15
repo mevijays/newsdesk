@@ -4,8 +4,10 @@ import { aiRoutes } from './ai'
 import { companionRoutes } from './companion'
 import { healthRoutes } from './health'
 import type { MockContext } from './m3'
+import { m4Routes } from './m4'
 import { newsroom, Refused, seedDesk, type Desk, type Flag, type Hooks } from './newsroom'
 import { reviewRoutes } from './review'
+import * as R from './rules'
 
 export type Scenario = 'empty' | 'several' | 'signedout' | 'stopped'
 export type { Flag }
@@ -39,8 +41,8 @@ const notFound = () => new Refused(404, 'not_found', 'That item no longer exists
 const hostOf = (raw: string) => raw.trim().replace(/^https?:\/\//i, '').split(/[/?#]/)[0]!.toLowerCase()
 
 /** Words in the address choose what the pretend site does. Documented in web/README.md. */
-function check(raw: string): SiteCheck {
-  const host = hostOf(raw)
+function check(raw: unknown): SiteCheck {
+  const host = hostOf(R.siteAddress(raw))
   if (!host || /\s/.test(host)) throw new Refused(400, 'invalid', 'That does not look like a web address.')
   const { issues } = data
   if (host.includes('blocked')) return data.siteCheck(host, { issues: [issues.appPasswordsOff] })
@@ -79,10 +81,12 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     const name = c.host.includes('hindi') ? 'क्षितिज द्विवेदी' : 'Asha Menon'
     const user = data.user(name, username ?? 'asha', writer ? data.writerCaps : data.editorCaps)
     let p = state.profiles.find((x) => x.id === c.profileId)
-    if (p) Object.assign(p, { user, status: 'connected' })
+    // As the service: a reconnect takes what the site has now, the NewsDesk plugin included.
+    const { hasCompanion } = c.check!
+    if (p) Object.assign(p, { user, status: 'connected', hasCompanion })
     else {
       const siteName = c.check!.siteName
-      p = data.profile(`p-${state.next++}`, c.host, { label: c.label || siteName, siteName, color: c.color || '', user })
+      p = data.profile(`p-${state.next++}`, c.host, { label: c.label || siteName, siteName, color: c.color || '', user, hasCompanion })
       state.profiles.unshift(p)
     }
     c.state = 'complete'
@@ -128,7 +132,8 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     return view(id)
   }
 
-  const manual = (id: string, body: { username: string; appPassword: string }) => {
+  const manual = (id: string, raw: unknown) => {
+    const body = R.manualSignIn(raw)
     if (!state.connections[id]) throw notFound()
     if (body.username.toLowerCase().includes('wrong')) throw blocked(data.issues.badCredentials)
     complete(id, body.username)
@@ -138,12 +143,11 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
   const refresh = (id: string) => {
     const p = find(id)
     if (p.siteUrl.includes('offline')) throw new Refused(503, 'offline', 'The site is not reachable.')
-    return p.status === 'needs_reconnect' ? p : Object.assign(p, { wpVersion: '7.2' })
+    return p.status === 'needs_reconnect' ? p : Object.assign(p, { wpVersion: '7.2', hasCompanion: data.siteCheck(hostOf(p.siteUrl)).hasCompanion || p.hasCompanion })
   }
 
-  const changeSettings = (patch: Partial<Settings>) => {
-    if ('aiKeySet' in patch || 'activeProfileId' in patch) throw new Refused(400, 'invalid', 'That setting cannot be changed here.')
-    return Object.assign(state.settings, patch)
+  const changeSettings = (patch: unknown) => {
+    return Object.assign(state.settings, R.settingsPatch(patch))
   }
 
   const activate = (id: string) => {
@@ -176,6 +180,7 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     ...reviewRoutes(m3),
     ...healthRoutes(m3),
     ...companionRoutes(m3),
+    ...m4Routes(m3),
     ...writing,
     ['GET', /^bootstrap$/, () => ({ version: '0.1.0-mock', profiles: state.profiles, settings: state.settings })],
     ['GET', /^profiles$/, () => ({ items: state.profiles })],
@@ -184,7 +189,7 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     ['GET', /^profiles\/connect\/([^/]+)$/, poll],
     ['DELETE', /^profiles\/connect\/([^/]+)$/, (id) => void delete state.connections[id]],
     ['POST', /^profiles\/connect\/([^/]+)\/manual$/, manual],
-    ['PATCH', /^profiles\/([^/]+)$/, (id, b) => Object.assign(find(id), b)],
+    ['PATCH', /^profiles\/([^/]+)$/, (id, b) => Object.assign(find(id), R.profilePatch(b))],
     ['DELETE', /^profiles\/([^/]+)$/, remove],
     ['POST', /^profiles\/([^/]+)\/activate$/, activate],
     ['POST', /^profiles\/([^/]+)\/refresh$/, refresh],

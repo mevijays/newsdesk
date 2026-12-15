@@ -35,11 +35,28 @@ func (s *Service) fromCompanion(ctx context.Context, p core.Profile, cred core.C
 	if cs.Plugins != nil || slices.Contains(cs.Features, "health") {
 		h.Plugins, h.Themes = sorted(cs.Plugins), sorted(cs.Themes)
 		// The site's own update data, paid plugins included, when WordPress checked
-		// lately; hosts that block wordpress.org leave it empty or old.
-		if at := cs.UpdatesCheckedAt; at != nil && s.d.Now().Sub(*at) < staleUpdates {
-			h.UpdatesKnown = true
-		} else {
-			h.Issues = append(h.Issues, issueUpdatesNotChecked(at))
+		// lately; hosts that block wordpress.org leave it empty or old. Plugins its
+		// check did not cover, such as paid ones without an updater, are unknown.
+		fresh := cs.UpdatesCheckedAt != nil && s.d.Now().Sub(*cs.UpdatesCheckedAt) < staleUpdates
+		var unknown []string
+		for _, list := range [][]core.SiteComponent{h.Plugins, h.Themes} {
+			for i := range list {
+				c := &list[i]
+				c.UpdateKnown = fresh && (c.UpdateKnown || c.Update != "")
+				if ownPlugin(c) {
+					continue
+				}
+				if fresh && !c.UpdateKnown {
+					unknown = append(unknown, c.Name)
+				}
+			}
+		}
+		h.UpdatesKnown = fresh && len(unknown) == 0
+		switch {
+		case !fresh:
+			h.Issues = append(h.Issues, issueUpdatesNotChecked(cs.UpdatesCheckedAt))
+		case len(unknown) > 0:
+			h.Issues = append(h.Issues, issueSiteUpdatesUnknown(unknown))
 		}
 	} else {
 		// The plugin, like WordPress, shows software to administrators only.
@@ -150,6 +167,9 @@ func (s *Service) compareWithOrg(ctx context.Context, h *core.SiteHealth) bool {
 	}
 
 	var unknown []string
+	for i := range h.Plugins {
+		ownPlugin(&h.Plugins[i])
+	}
 	for _, kind := range []string{"plugins", "themes"} {
 		list, key := h.Plugins, pluginFile
 		if kind == "themes" {
@@ -168,12 +188,22 @@ func (s *Service) compareWithOrg(ctx context.Context, h *core.SiteHealth) bool {
 			s.d.Log.Info("wordpress.org update check failed", "kind", kind, "err", err)
 			continue
 		}
-		for i := range list {
-			up, ok := found[key(list[i].Slug)]
-			if !ok {
-				unknown = append(unknown, list[i].Name)
+		if kind == "themes" {
+			if err := s.sameThemes(ctx, list, found); err != nil {
+				failed = true
+				s.d.Log.Info("wordpress.org theme check failed", "err", err)
 			}
-			list[i].Update = up
+		}
+		for i := range list {
+			c := &list[i]
+			if kind == "plugins" && c.Slug == ownSlug {
+				continue // known from this app, see ownPlugin
+			}
+			up, ok := found[key(c.Slug)]
+			if !ok {
+				unknown = append(unknown, c.Name)
+			}
+			c.Update, c.UpdateKnown = up, ok
 		}
 	}
 	if failed {
@@ -183,6 +213,55 @@ func (s *Service) compareWithOrg(ctx context.Context, h *core.SiteHealth) bool {
 		h.Issues = append(h.Issues, issueUpdatesUnknown(unknown))
 	}
 	return known && !failed && len(unknown) == 0
+}
+
+// sameThemes drops from found the themes that only share their folder name with
+// a wordpress.org theme: a theme made for one site, called "newsline" or even
+// "twentytwentyfive", would otherwise show that theme's updates. A theme counts
+// as the same when its author matches; without an author to compare, it does
+// not count.
+func (s *Service) sameThemes(ctx context.Context, themes []core.SiteComponent, found map[string]string) error {
+	for _, t := range themes {
+		if _, ok := found[t.Slug]; !ok {
+			continue
+		}
+		if t.Author == "" {
+			delete(found, t.Slug)
+			continue
+		}
+		authors, err := s.orgThemeAuthors(ctx, t.Slug)
+		if err != nil {
+			delete(found, t.Slug)
+			return err
+		}
+		if !slices.Contains(authors, sameName(t.Author)) {
+			delete(found, t.Slug)
+		}
+	}
+	return nil
+}
+
+// sameName makes author names comparable: case, spacing and an "by" prefix differ.
+func sameName(s string) string {
+	s = strings.ToLower(strings.Join(strings.Fields(s), " "))
+	return strings.TrimPrefix(s, "by ")
+}
+
+// ownSlug is NewsDesk's own plugin. It is not on wordpress.org; this app knows
+// its newest version.
+const ownSlug = "newsdesk-companion/newsdesk-companion"
+
+// ownPlugin fills in the update of NewsDesk's plugin from the copy this app
+// carries, and reports whether c is that plugin.
+func ownPlugin(c *core.SiteComponent) bool {
+	if c.Slug != ownSlug {
+		return false
+	}
+	c.Update, c.UpdateKnown = "", true
+	if v := bundledPlugin(); newer(v, c.Version) {
+		c.Update = v
+	}
+	return true
 }
 
 // sorted puts active components first, then by name. nil stays nil: it means

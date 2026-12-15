@@ -69,6 +69,10 @@ type Store interface {
 	ListPosts(ctx context.Context, f PostFilter) (PostPage, error)
 	// DeletePost removes the local copy only.
 	DeletePost(ctx context.Context, id string) error
+	// DeleteTrashedPost is DeletePost in one transaction with its condition: the
+	// post is in the trash (ErrStale otherwise) and has no unfinished outbox work
+	// (ErrBusy otherwise), so the sync engine cannot change it in between.
+	DeleteTrashedPost(ctx context.Context, id string) error
 	// CountPosts returns the number of posts per status.
 	CountPosts(ctx context.Context, profileID string) (map[string]int, error)
 	// CountSyncStates returns the number of posts per sync state.
@@ -76,8 +80,15 @@ type Store interface {
 
 	AddPostVersion(ctx context.Context, v PostVersion) (int64, error)
 	ListPostVersions(ctx context.Context, postID string) ([]PostVersion, error) // newest first, no Doc or Content
+	// ListPostVersionsPage is one page of ListPostVersions and the number of all.
+	// Limits are those of PostFilter.
+	ListPostVersionsPage(ctx context.Context, postID string, limit, offset int) ([]PostVersion, int, error)
 	GetPostVersion(ctx context.Context, id int64) (PostVersion, error)
 	PruneAutosaves(ctx context.Context, before time.Time) (int64, error)
+	// PrunePostVersions keeps, per post, the newest keepNewest versions and the
+	// newest one of each UTC day of the last keepDays days before now, and
+	// removes the rest. It returns how many it removed.
+	PrunePostVersions(ctx context.Context, now time.Time, keepNewest, keepDays int) (int64, error)
 
 	SaveMedia(ctx context.Context, m Media) error
 	// PatchMedia changes the stored media in one transaction.
@@ -87,7 +98,8 @@ type Store interface {
 	FindMediaByHash(ctx context.Context, profileID, sha256 string) (Media, error)
 	ListMedia(ctx context.Context, profileID, search string, limit, offset int) ([]Media, int, error)
 	// DeleteMedia returns ErrInUse while a post shows the image: as featured image,
-	// or in its text while it is not on the site yet.
+	// or in its text while it is not on the site yet, or while unfinished outbox
+	// work names it. It does not remove the file.
 	DeleteMedia(ctx context.Context, id string) error
 
 	// ReplaceTerms swaps the full cached set for one taxonomy in one transaction.
@@ -274,6 +286,11 @@ type WordPress interface {
 	UserNames(ctx context.Context, c Credentials, ids []int64) (map[int64]string, error)
 
 	ListTerms(ctx context.Context, c Credentials, taxonomy string) ([]Term, error)
+	// TopTags returns up to limit tags, most used first, and how many the site has.
+	// News sites can have tens of thousands of tags; this keeps the download small.
+	TopTags(ctx context.Context, c Credentials, limit int) (tags []Term, total int, err error)
+	// TagsByID returns the tags with these IDs. Deleted ones are missing.
+	TagsByID(ctx context.Context, c Credentials, ids []int64) ([]Term, error)
 	// EnsureTag returns the ID of the tag, creating it if needed.
 	EnsureTag(ctx context.Context, c Credentials, name string) (int64, error)
 

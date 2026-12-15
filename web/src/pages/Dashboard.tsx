@@ -1,10 +1,12 @@
 import { Link } from 'react-router'
 import { stories } from '../api/stories'
 import type { Post, PostCounts } from '../api/types'
+import { CompanionPanel } from '../companion/CompanionPanel'
 import { SignedInCard } from '../health/SignedInCard'
 import { SiteStatsCard } from '../health/SiteStatsCard'
 import { canReview } from '../lib/abilities'
 import { siteWhen, zoneName } from '../lib/siteTime'
+import { langOf } from '../lib/text'
 import { AbilityList } from '../profiles/AbilityList'
 import { Page } from '../shell/Page'
 import { NEW_STORY_KEYS, useNewStory } from '../stories/list/newStory'
@@ -58,7 +60,7 @@ export function Dashboard() {
           <ul className="space-y-1.5">
             {attention.items.map((p) => (
               <li key={p.id}>
-                <Link to={`${base}/${p.id}`} dir="auto" className="font-semibold underline underline-offset-3">
+                <Link to={`${base}/${p.id}`} dir="auto" lang={langOf(p.title)} className="font-semibold underline underline-offset-3">
                   {headline(p.title)}
                 </Link>
                 <span className="text-soft"> — {p.syncIssue?.title ?? syncWords[p.syncState].text}</span>
@@ -96,9 +98,8 @@ export function Dashboard() {
               <p className="text-soft">
                 {counts?.status.pending ? `${counts.status.pending} ${counts.status.pending === 1 ? 'story waits' : 'stories wait'} for review.` : 'Nothing waits for review.'}
               </p>
-              <p className="mt-1 text-sm text-faint">A full review screen comes in a later version.</p>
-              <Link to={`${base}?tab=pending`} className="mt-2 inline-block text-accent underline underline-offset-3">
-                Open In review
+              <Link to={`/p/${profile.id}/review`} className="mt-2 inline-block text-accent underline underline-offset-3">
+                Open the review queue
               </Link>
             </Card>
           )}
@@ -125,6 +126,10 @@ export function Dashboard() {
               Site health: versions and updates
             </Link>
           </Card>
+          {/* Without the plugin, say what it adds and how to get it; with it, one line is enough. */}
+          <Card title="NewsDesk plugin">
+            <CompanionPanel profile={profile} />
+          </Card>
         </div>
       </div>
     </Page>
@@ -139,7 +144,7 @@ function StoryList({ posts, empty, time }: { posts?: Post[]; empty: string; time
     <ul className="divide-y divide-line">
       {posts.map((p) => (
         <li key={p.id} className="flex items-baseline justify-between gap-3 py-2">
-          <Link to={`/p/${profile.id}/stories/${p.id}`} dir="auto" className="min-w-0 truncate font-semibold hover:underline">
+          <Link to={`/p/${profile.id}/stories/${p.id}`} dir="auto" lang={langOf(p.title)} className="min-w-0 truncate font-semibold hover:underline">
             {headline(p.title)}
           </Link>
           <span className="shrink-0 text-sm text-faint">{time(p)}</span>

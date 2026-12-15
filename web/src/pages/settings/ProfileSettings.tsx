@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { api, errorText } from '../../api/client'
+import { CompanionPanel } from '../../companion/CompanionPanel'
 import { siteAddress } from '../../lib/text'
 import { AbilityList } from '../../profiles/AbilityList'
 import { ProfileFields, useProfileDraft } from '../../profiles/ProfileFields'
@@ -16,6 +17,9 @@ export function ProfileSettings() {
     <>
       <EditProfile key={profile.id} />
       <Account />
+      <Card title="NewsDesk plugin">
+        <CompanionPanel profile={profile} />
+      </Card>
     </>
   )
 }

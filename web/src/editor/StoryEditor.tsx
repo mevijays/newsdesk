@@ -7,10 +7,12 @@ import { insertBlock } from './commands'
 import type { StoryEditorProps } from './contract'
 import { parseStory, writeStory, type Story } from './convert'
 import { FindBar } from './FindBar'
+import { Instructions } from './instructions'
 import type { Actions } from './items'
 import { galleryNode, imageNode } from './media'
 import { BubbleBar, EmbedDialog, EmbedOffer, GalleryBar, ImagePanel, LinkForm, SlashMenu } from './Panels'
 import { schemaExtensions } from './schema'
+import { reveal } from './reveal'
 import { useUiState } from './state'
 import * as suggest from './suggest'
 import { Toolbar } from './Toolbar'
@@ -51,6 +53,7 @@ function Editor({ content, onChange, host, ref, readOnly = false, lang, placehol
       MenuKeys.configure({ ui: () => uiRef.current }),
       Behaviour.configure({ host: () => hostRef.current, ui: () => uiRef.current }),
       suggest.Suggestions,
+      Instructions,
     ],
     [placeholder],
   )
@@ -95,6 +98,7 @@ function Editor({ content, onChange, host, ref, readOnly = false, lang, placehol
       focus: () => editor.commands.focus(),
       insertImages: (items: Media[]) => insertBlock(editor, items.map((m) => imageNode(editor.schema, m))),
       openFind: () => setFinding(true),
+      reveal: (target) => reveal(editor.view, target),
       ai: {
         readBlocks: () => suggest.readBlocks(editor.view),
         show: (items) => suggest.showSuggestions(editor.view, items),

@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,6 +23,57 @@ type wireTerm struct {
 	Name   string `json:"name"` // WordPress stores "R&D" as "R&amp;D"
 	Slug   string `json:"slug"`
 	Parent int64  `json:"parent"`
+}
+
+func (w wireTerm) term(taxonomy string) core.Term {
+	return core.Term{WPID: w.ID, Taxonomy: taxonomy, Name: html.UnescapeString(w.Name), Slug: decodeSlug(w.Slug), ParentID: w.Parent, Count: w.Count}
+}
+
+// TopTags returns up to limit tags, most used first, and the site's tag count.
+func (c *Client) TopTags(ctx context.Context, cred core.Credentials, limit int) ([]core.Term, int, error) {
+	tags, seen, total := []core.Term{}, map[int64]bool{}, 0
+	for page := 1; len(tags) < limit; page++ {
+		var wire []wireTerm
+		h, err := c.call(ctx, cred, http.MethodGet, tagsPath, url.Values{
+			"per_page": {"100"}, "page": {strconv.Itoa(page)}, "orderby": {"count"}, "order": {"desc"}, "_fields": {"id,count,name,slug,parent"},
+		}, nil, &wire)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, w := range wire {
+			if !seen[w.ID] && len(tags) < limit { // equal counts can move between pages
+				seen[w.ID] = true
+				tags = append(tags, w.term("post_tag"))
+			}
+		}
+		total, _ = strconv.Atoi(h.Get("X-WP-Total"))
+		pages, err := strconv.Atoi(h.Get("X-WP-TotalPages"))
+		if len(wire) == 0 || (err == nil && page >= pages) || (err != nil && len(wire) < 100) {
+			break
+		}
+	}
+	return tags, max(total, len(tags)), nil
+}
+
+// TagsByID returns the tags with these IDs, 100 to a request.
+func (c *Client) TagsByID(ctx context.Context, cred core.Credentials, ids []int64) ([]core.Term, error) {
+	tags := []core.Term{}
+	for chunk := range slices.Chunk(ids, 100) {
+		include := make([]string, len(chunk))
+		for i, id := range chunk {
+			include[i] = strconv.FormatInt(id, 10)
+		}
+		var wire []wireTerm
+		if _, err := c.call(ctx, cred, http.MethodGet, tagsPath, url.Values{
+			"per_page": {"100"}, "include": {strings.Join(include, ",")}, "_fields": {"id,count,name,slug,parent"},
+		}, nil, &wire); err != nil {
+			return nil, err
+		}
+		for _, w := range wire {
+			tags = append(tags, w.term("post_tag"))
+		}
+	}
+	return tags, nil
 }
 
 // ListTerms returns every category or post_tag. ProfileID is left empty.

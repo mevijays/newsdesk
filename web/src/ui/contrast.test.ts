@@ -26,7 +26,8 @@ const text: [string, string[]][] = [
   ['on-accent', ['accent', 'accent-strong']],
   ['danger', ['paper', 'surface', 'sunken', 'danger-wash']],
   ['on-danger', ['danger', 'danger-strong']],
-  ['warn', ['surface', 'warn-wash']],
+  // The checklist shows warnings in the side panel (on paper) as well as in dialogs.
+  ['warn', ['paper', 'surface', 'sunken', 'warn-wash']],
   ['ok', ['surface', 'ok-wash']],
 ]
 

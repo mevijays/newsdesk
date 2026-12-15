@@ -53,6 +53,11 @@ const (
 	tickEvery      = 30 * time.Second
 	housekeepEvery = time.Hour
 	keepDoneFor    = 7 * 24 * time.Hour
+	// History kept per story: the newest entries, enough for an afternoon of
+	// writing at one autosave entry per five minutes, plus the last entry of each
+	// day for a month (longer when autosaves are kept longer).
+	keepVersions    = 50
+	keepVersionDays = 30
 )
 
 // New returns an engine. It does nothing until Run.
@@ -113,11 +118,16 @@ func (e *Engine) housekeep(ctx context.Context) {
 	if _, err := e.store.PruneOutbox(ctx, e.now().Add(-keepDoneFor)); err != nil {
 		e.log.Warn("prune outbox", "err", err)
 	}
+	days := keepVersionDays
 	settings, err := e.store.GetSettings(ctx)
 	if err == nil && settings.AutosaveHistoryDays > 0 {
+		days = max(days, settings.AutosaveHistoryDays)
 		_, err = e.store.PruneAutosaves(ctx, e.now().AddDate(0, 0, -settings.AutosaveHistoryDays))
 	}
 	if err != nil {
+		e.log.Warn("prune history", "err", err)
+	}
+	if _, err := e.store.PrunePostVersions(ctx, e.now(), keepVersions, days); err != nil {
 		e.log.Warn("prune history", "err", err)
 	}
 }

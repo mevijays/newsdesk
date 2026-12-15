@@ -253,6 +253,14 @@ func newFakeOrg(t *testing.T) *fakeOrg {
 				out[kind] = []string{} // as PHP sends an empty map
 			}
 			json.NewEncoder(w).Encode(out)
+		case "/themes/info/1.2/":
+			author := map[string]string{"twentytwentyfive": "the WordPress team", "twentytwentyfour": "the WordPress team"}[r.URL.Query().Get("request[slug]")]
+			if author == "" {
+				http.Error(w, `{"error":"Theme not found"}`, http.StatusNotFound)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"slug": r.URL.Query().Get("request[slug]"),
+				"author": map[string]string{"user_nicename": "wordpressdotorg", "display_name": "WordPress.org", "author": author}})
 		default:
 			http.NotFound(w, r)
 		}

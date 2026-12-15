@@ -146,6 +146,13 @@ func (r postRow) writeText(ctx context.Context, tx *sql.Tx, seq int64) error {
 	if err != nil {
 		return err
 	}
+	// A featured image must be one of the profile's pictures. One removed at the
+	// same moment, or never there, is dropped rather than kept as a dead link.
+	_, err = tx.ExecContext(ctx, `UPDATE posts SET featured_media_id = '' WHERE seq = ? AND featured_media_id <> ''
+		AND NOT EXISTS (SELECT 1 FROM media WHERE id = posts.featured_media_id AND profile_id = posts.profile_id)`, seq)
+	if err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO posts_fts (rowid, title, body, tags) VALUES (?, ?, ?, ?)`,
 		seq, r.title, r.body, r.tagText)
 	return err
@@ -340,17 +347,38 @@ func (d *DB) ListPosts(ctx context.Context, f core.PostFilter) (core.PostPage, e
 // DeletePost also drops the post's queued work, which cannot run without it.
 // A queued trash_post stays: it concerns the remote copy.
 func (d *DB) DeletePost(ctx context.Context, id string) error {
+	return wrap(d.write(ctx, func(tx *sql.Tx) error { return deletePost(ctx, tx, id) }), "delete post %s", id)
+}
+
+func (d *DB) DeleteTrashedPost(ctx context.Context, id string) error {
 	err := d.write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM posts_fts WHERE rowid = (SELECT seq FROM posts WHERE id = ?)`, id); err != nil {
+		var status, state string
+		var waiting bool
+		err := tx.QueryRowContext(ctx, `SELECT status, sync_state,
+				EXISTS (SELECT 1 FROM outbox WHERE post_id = posts.id AND state <> 'done')
+			FROM posts WHERE id = ?`, id).Scan(&status, &state, &waiting)
+		switch {
+		case err != nil:
 			return err
+		case status != core.StatusTrash:
+			return core.ErrStale
+		case state == core.SyncQueued || waiting:
+			return core.ErrBusy
 		}
-		if err := mustChange(affected(tx.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id))); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM outbox WHERE post_id = ? AND state <> 'running' AND (state = 'done' OR action <> 'trash_post')`, id)
-		return err
+		return deletePost(ctx, tx, id)
 	})
 	return wrap(err, "delete post %s", id)
+}
+
+func deletePost(ctx context.Context, tx *sql.Tx, id string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM posts_fts WHERE rowid = (SELECT seq FROM posts WHERE id = ?)`, id); err != nil {
+		return err
+	}
+	if err := mustChange(affected(tx.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id))); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM outbox WHERE post_id = ? AND state <> 'running' AND (state = 'done' OR action <> 'trash_post')`, id)
+	return err
 }
 
 func (d *DB) CountPosts(ctx context.Context, profileID string) (map[string]int, error) {
@@ -394,12 +422,47 @@ func (d *DB) AddPostVersion(ctx context.Context, v core.PostVersion) (id int64, 
 	return id, wrap(err, "add version of post %s", v.PostID)
 }
 
+func scanVersion(s scanner) (v core.PostVersion, err error) {
+	return v, s.Scan(&v.ID, &v.PostID, &v.Title, &v.Reason, timeDest{&v.CreatedAt})
+}
+
 func (d *DB) ListPostVersions(ctx context.Context, postID string) ([]core.PostVersion, error) {
 	rows, err := d.db.QueryContext(ctx, `SELECT id, post_id, title, reason, created_at FROM post_versions WHERE post_id = ? ORDER BY id DESC`, postID)
-	vs, err := collect(rows, err, func(s scanner) (v core.PostVersion, err error) {
-		return v, s.Scan(&v.ID, &v.PostID, &v.Title, &v.Reason, timeDest{&v.CreatedAt})
-	})
+	vs, err := collect(rows, err, scanVersion)
 	return vs, wrap(err, "list versions of post %s", postID)
+}
+
+func (d *DB) ListPostVersionsPage(ctx context.Context, postID string, limit, offset int) (vs []core.PostVersion, total int, err error) {
+	limit, offset = page(limit, offset)
+	err = d.read(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM post_versions WHERE post_id = ?`, postID).Scan(&total); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id, post_id, title, reason, created_at FROM post_versions
+			WHERE post_id = ? ORDER BY id DESC LIMIT ? OFFSET ?`, postID, limit, offset)
+		vs, err = collect(rows, err, scanVersion)
+		return err
+	})
+	if err != nil {
+		return nil, 0, wrap(err, "list versions of post %s", postID)
+	}
+	return vs, total, nil
+}
+
+// PrunePostVersions counts days in UTC. Entries are ordered by ID, as lists
+// show them, so an entry stored with an earlier time still counts as newer.
+func (d *DB) PrunePostVersions(ctx context.Context, now time.Time, keepNewest, keepDays int) (int64, error) {
+	const day = 24 * 60 * 60 * 1000
+	n, err := d.exec(ctx, `DELETE FROM post_versions WHERE id IN (
+			SELECT id FROM (
+				SELECT id, created_at,
+					row_number() OVER (PARTITION BY post_id ORDER BY id DESC) AS newest,
+					row_number() OVER (PARTITION BY post_id, created_at / ?1 ORDER BY id DESC) AS of_day
+				FROM post_versions
+				WHERE post_id IN (SELECT post_id FROM post_versions GROUP BY post_id HAVING count(*) > ?2))
+			WHERE newest > ?2 AND NOT (of_day = 1 AND created_at >= ?3))`,
+		day, max(keepNewest, 0), now.AddDate(0, 0, -max(keepDays, 0)).UnixMilli())
+	return n, wrap(err, "prune history")
 }
 
 func (d *DB) GetPostVersion(ctx context.Context, id int64) (core.PostVersion, error) {

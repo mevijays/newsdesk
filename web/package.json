@@ -8,7 +8,10 @@
     "dev:mock": "VITE_MOCK=1 vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "vite build"
+    "build": "vite build",
+    "e2e": "playwright test; s=$?; node e2e/support/scan-report.ts || s=1; exit $s",
+    "e2e:clean": "node e2e/support/clean.ts",
+    "e2e:typecheck": "tsc --noEmit -p e2e/tsconfig.json"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
@@ -31,13 +34,16 @@
     "react-router": "^8.5.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "^4.14.1",
     "jsdom": "^31.1.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",

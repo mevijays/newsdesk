@@ -209,6 +209,7 @@ func TestSettings(t *testing.T) {
 
 func TestPostRoundTripAndLocking(t *testing.T) {
 	d := testDB(t)
+	ok(t, d.SaveMedia(ctx, core.Media{ID: "m", ProfileID: "a", FileName: "m.jpg", MIME: "image/jpeg"}))
 	when := time.Date(2027, 1, 2, 3, 4, 5, 6e6, time.UTC)
 	in := core.Post{ID: "p1", ProfileID: "a", WPID: 9, Title: "T", Doc: json.RawMessage(`{"type":"doc"}`), Content: "<p>x</p>",
 		Excerpt: "e", Slug: "s", Status: "future", ScheduledAt: &when, AuthorID: 3, AuthorName: "N", FeaturedMediaID: "m",
@@ -545,6 +546,9 @@ func TestTerms(t *testing.T) {
 func TestMain(m *testing.M) {
 	if path := os.Getenv("NEWSDESK_TEST_CLAIM_AND_DIE"); path != "" {
 		claimAndDie(path)
+	}
+	if arg := os.Getenv("NEWSDESK_TEST_UPGRADE_AND_DIE"); arg != "" {
+		upgradeAndDie(arg)
 	}
 	os.Exit(m.Run())
 }

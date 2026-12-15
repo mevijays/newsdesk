@@ -5,7 +5,7 @@ import { errorText } from '../../api/client'
 import { imageUrl, media } from '../../api/media'
 import { stories } from '../../api/stories'
 import type { Media } from '../../api/types'
-import type { EditorHost } from '../../editor/contract'
+import type { EditorHandle, EditorHost } from '../../editor/contract'
 import { can } from '../../lib/abilities'
 import { cx } from '../../lib/cx'
 import { useImagePicker } from '../../media/picker'
@@ -15,6 +15,9 @@ import { useProfile } from '../../state/profile'
 import { useLive } from '../../state/sync'
 import { Button, Icon, IconButton, Menu, Modal, useToast } from '../../ui'
 import { StoryEditor } from '../editor'
+import { TemplateOffer } from '../templates/TemplatePicker'
+import { FixContext, useChecklist } from '../checklist/Checklist'
+import type { FixTarget } from '../checklist/rules'
 import { canEditStory, moves, type Move } from '../publishing'
 import type { StorySaver } from '../saver'
 import { useTerms } from '../terms'
@@ -40,7 +43,7 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
   const toast = useToast()
   const { state } = useLocation()
   const { focus, setFocus } = useFocusMode()
-  const { view, editor, stats, onTextChange, titleEvents } = useStory(saver)
+  const { view, editor, stats, content: liveContent, onTextChange, titleEvents } = useStory(saver)
   const { post, fields, save, load } = view
   const categories = useTerms('category')
   const tags = useTerms('post_tag')
@@ -156,6 +159,19 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
     }
   }
 
+  const checklist = useChecklist({ story: { ...fields, content: liveContent }, featured, categories, profile }, { delay: 1500 })
+  const fix = useFixer({ title, editor, pickFeatured, setPanel, focus, setFocus, closeReview: () => assistant.reviewOpen && assistant.closeReview() })
+  const empty = !readOnly && post.status !== 'trash' && !fields.title.trim() && isBlank(liveContent)
+  const applyTemplate = (content: string, language: string) => {
+    saver.change({ content, meta: { ...fields.meta, language: language as 'en' } })
+    setReopened({ round: (reopened?.round ?? 0) + 1, content, loadKey: load.key })
+    // Once the editor holds the template: counts and the checklist follow, and the headline comes first.
+    setTimeout(() => {
+      onTextChange()
+      title.current?.focus()
+    }, 0)
+  }
+
   const all = moves(profile.user, post)
   const scheduleMove: Move = all.more.find((m) => m.pickTime) ?? { id: 'schedule', label: 'Schedule', status: 'future', pickTime: true, goesLive: true }
   const panelProps = {
@@ -164,10 +180,13 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
     onPickFeatured: pickFeatured,
     onHistory: () => setDialog('history'),
     onTrash: () => setDialog('trash'),
+    checklist: readOnly ? undefined : checklist,
+    onFix: fix,
   }
   const current = () => saver.currentText()
 
   return (
+    <FixContext value={fix}>
     <div onBlur={leftBlur} className={cx(focus && 'mx-auto max-w-3xl')} style={{ '--nd-toolbar-top': `${barHeight + 4}px` } as React.CSSProperties}>
       <div ref={bar} className="sticky top-1 z-30 -mx-4 -mt-6 mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur sm:-mx-8 sm:-mt-8 sm:px-8">
         {!focus && (
@@ -203,7 +222,7 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
             </button>
           )}
           items={[
-            { label: 'Save a version', hint: isMac ? '⌘S' : 'Ctrl+S', icon: 'floppy-o', onSelect: () => void saver.saveVersion() },
+            { label: 'Save a version', hint: isMac ? '⌘S' : 'Ctrl+S', icon: 'floppy-o', onSelect: () => void saver.saveVersion().then((ok) => ok && toast({ title: 'Saved', detail: 'This version is kept in the history.' })) },
             { label: 'History', icon: 'history', onSelect: () => setDialog('history') },
             ...(host.canUseImages && !readOnly ? [{ label: 'Insert images', icon: 'picture-o', onSelect: () => void insertImages() }] : []),
             { label: 'Find and replace', icon: 'search', onSelect: () => editor.current?.openFind() },
@@ -252,6 +271,7 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
             id="story-headline"
             ref={title}
             dir="auto"
+            lang={languageTag(fields.meta.language, fields.title)}
             rows={1}
             value={fields.title}
             readOnly={readOnly}
@@ -266,6 +286,7 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
             {...titleEvents}
             className="mb-4 block w-full resize-none overflow-hidden bg-transparent font-serif text-3xl/[1.45] font-bold text-ink placeholder:text-faint focus:outline-none sm:text-4xl/[1.45]"
           />
+          {empty && <TemplateOffer onChoose={applyTemplate} />}
           <EditorGuard onRetry={() => setReopened({ round: (reopened?.round ?? 0) + 1, content: saver.currentText().content, loadKey: load.key })}>
             <StoryEditor
               key={reopened?.round ?? 0}
@@ -340,5 +361,73 @@ export function StoryWorkspace({ saver }: { saver: StorySaver }) {
       <ClashDialog saver={saver} />
       {pickerDialog}
     </div>
+    </FixContext>
   )
+}
+
+/** True when the story text has no words, pictures or other blocks. */
+const isBlank = (content: string) => !content.replace(/<!--[^]*?-->|<\/?p>|\s|&nbsp;/g, '')
+
+interface FixerDeps {
+  title: React.RefObject<HTMLTextAreaElement | null>
+  editor: React.RefObject<EditorHandle | null>
+  pickFeatured: () => Promise<void>
+  setPanel: (open: boolean) => void
+  focus: boolean
+  setFocus: (on: boolean) => void
+  closeReview: () => void
+}
+
+const panelSection: Partial<Record<FixTarget['kind'], string>> = { featuredAlt: 'featured', categories: 'categories', excerpt: 'excerpt', seo: 'seo' }
+
+/** Waits a few frames for something to appear, such as the side panel after leaving focus mode. */
+function whenShown(find: () => HTMLElement | null, then: (el: HTMLElement) => void, frames = 10) {
+  const el = find()
+  if (el) then(el)
+  else if (frames > 0) requestAnimationFrame(() => whenShown(find, then, frames - 1))
+}
+
+const wide = () => typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 64rem)').matches
+
+/** The checklist's Fix: takes focus to the place to fix, after the dialog that asked has closed. */
+function useFixer({ title, editor, pickFeatured, setPanel, focus, setFocus, closeReview }: FixerDeps) {
+  return (target: FixTarget) => {
+    const section = panelSection[target.kind]
+    if (!section) setPanel(false)
+    // The dialog gives focus back when it closes; this runs after that.
+    setTimeout(() => {
+      if (section) return openSection(section)
+      switch (target.kind) {
+        case 'headline':
+          title.current?.focus()
+          title.current?.select()
+          return
+        case 'featured':
+          return void pickFeatured()
+        case 'body':
+          return editor.current?.focus()
+        case 'image':
+        case 'link':
+        case 'heading':
+        case 'text':
+          if (!editor.current?.reveal(target)) editor.current?.focus()
+      }
+    }, 0)
+  }
+
+  function openSection(name: string) {
+    const inAside = () => document.querySelector<HTMLElement>(`aside[aria-label="Story details"] [data-fix="${name}"]`)
+    if (wide()) {
+      if (focus) setFocus(false)
+      closeReview()
+    } else setPanel(true)
+    whenShown(
+      () => (wide() ? inAside() : document.querySelector<HTMLElement>(`dialog [data-fix="${name}"]`)),
+      (el) => {
+        if (el instanceof HTMLDetailsElement) el.open = true
+        el.scrollIntoView?.({ block: 'nearest' })
+        el.querySelector<HTMLElement>('input:not([type=hidden]), textarea, select, button:not(:disabled)')?.focus()
+      },
+    )
+  }
 }

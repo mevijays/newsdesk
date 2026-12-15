@@ -282,5 +282,5 @@ export function useStoryAI({ saver, editor, title, postId, fields, enabled }: Op
     </>
   )
 
-  return { menu, panel, dialog, textChanged, reviewOpen: !!review }
+  return { menu, panel, dialog, textChanged, reviewOpen: !!review, closeReview }
 }

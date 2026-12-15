@@ -1,6 +1,7 @@
 import type { Post, PostStatus, RemoteRevision, ReviewDecision, ReviewNote } from '../types'
 import type { MockContext, MockRoute } from './m3'
 import { Refused, type Desk } from './newsroom'
+import { answer, noteBody, reviewDecision } from './rules'
 
 // Review in the pretend service: stories waiting from several writers, notes that travel with the
 // NewsDesk plugin (on the Harbour Post and the Hindi site), and the site's earlier versions.
@@ -147,7 +148,8 @@ export function reviewRoutes(ctx: MockContext): MockRoute[] {
     return [latest, ...earlier]
   }
 
-  function decide(postId: string, d: ReviewDecision) {
+  function decide(postId: string, raw: unknown) {
+    const d: ReviewDecision = reviewDecision(raw)
     const [p, desk] = findPost(postId)
     const user = ctx.profile(p.profileId).user
     const refuse = (title: string, fix: string) => {
@@ -156,7 +158,6 @@ export function reviewRoutes(ctx: MockContext): MockRoute[] {
     if (!user.capabilities.publish_posts || !user.capabilities.edit_others_posts) refuse('Your account may not approve stories', 'Ask an editor.')
     if (p.status !== 'pending' || p.remoteStatus !== 'pending') refuse('This story is no longer waiting for review', 'Open it to see where it is now.')
     if (d.revision !== p.revision) throw new Refused(409, 'stale', 'This story was changed somewhere else.')
-    if (!d.approve && !d.note.trim()) throw new Refused(400, 'invalid', 'Say what should change.')
     const status: PostStatus = d.approve ? (d.status ?? 'publish') : 'draft'
     Object.assign(p, { status, scheduledAt: status === 'future' ? d.scheduledAt : p.scheduledAt, syncState: 'queued', syncIssue: null, sentRevision: p.revision })
     desk.outbox = desk.outbox.filter((e) => e.postId !== p.id || e.state === 'running')
@@ -172,8 +173,6 @@ export function reviewRoutes(ctx: MockContext): MockRoute[] {
 
   function addNote(postId: string, body: string, kind: ReviewNote['kind'] = 'note') {
     const [p, desk] = findPost(postId)
-    if (!body.trim()) throw new Refused(400, 'invalid', 'Write the note first.')
-    if (body.length > 2000) throw new Refused(400, 'invalid', 'A note can be up to 2,000 characters.')
     const { user } = ctx.profile(p.profileId)
     const sent = p.wpId > 0 && companion(p.profileId) && ctx.reachable(p.profileId)
     return note(desk, postId, { remoteId: sent ? 900 + desk.next : 0, authorId: user.id, authorName: user.displayName, kind, body: body.trim(), createdAt: iso(Date.now()) })
@@ -181,7 +180,7 @@ export function reviewRoutes(ctx: MockContext): MockRoute[] {
 
   return [
     ['GET', new RegExp(`^posts/${P}/notes$`), (id) => [...notesOf(findPost(id)[1], id)]],
-    ['POST', new RegExp(`^posts/${P}/notes$`), (id, b) => addNote(id, String(b.body ?? ''))],
+    ['POST', new RegExp(`^posts/${P}/notes$`), (id, b) => answer(201, addNote(id, noteBody(b)))],
     ['GET', new RegExp(`^posts/${P}/revisions$`), (id) => revisions(id)],
     ['POST', new RegExp(`^posts/${P}/review$`), (id, b) => decide(id, b)],
   ]

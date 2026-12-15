@@ -81,9 +81,20 @@ class NewsDesk_Companion_REST {
 				'callback'            => array( __CLASS__, 'get_notes' ),
 				'permission_callback' => array( __CLASS__, 'can_write' ),
 				'args'                => array(
-					'since' => array(
+					'since'    => array(
 						'type'   => 'string',
 						'format' => 'date-time',
+					),
+					// With a cursor the answer is one page: { notes, next }.
+					'cursor'   => array(
+						'type'    => 'string',
+						'pattern' => '^(start|[0-9]{1,12}-[0-9]{1,20})$',
+					),
+					'per_page' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => NewsDesk_Companion_Notes::PER_PAGE,
+						'default' => NewsDesk_Companion_Notes::PER_PAGE,
 					),
 				),
 			)
@@ -222,7 +233,8 @@ class NewsDesk_Companion_REST {
 	}
 
 	/**
-	 * GET /notes?since=.
+	 * GET /notes?since=&cursor=&per_page=. Without a cursor, as NewsDesk before
+	 * 1.1 asks, the answer is a list of notes.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -234,6 +246,9 @@ class NewsDesk_Companion_REST {
 			if ( false === $since ) {
 				return new WP_Error( 'rest_invalid_param', __( 'The time in "since" is not valid.', 'newsdesk-companion' ), array( 'status' => 400 ) );
 			}
+		}
+		if ( ! empty( $request['cursor'] ) ) {
+			return rest_ensure_response( NewsDesk_Companion_Notes::page( (int) $since, (string) $request['cursor'], (int) $request['per_page'] ) );
 		}
 		return rest_ensure_response( NewsDesk_Companion_Notes::since( (int) $since ) );
 	}
