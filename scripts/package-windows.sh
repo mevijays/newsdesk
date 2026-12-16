@@ -10,6 +10,7 @@
 set -eu
 
 version=$1 ldflags=$2 out=$3
+mkdir -p "$out" && out=$(cd "$out" && pwd) # absolute: makensis resolves paths from its script's folder
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work" "$root"/cmd/newsdesk/rsrc_windows_*.syso' EXIT

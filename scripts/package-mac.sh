@@ -10,6 +10,7 @@
 set -eu
 
 version=$1 arm64=$2 amd64=$3 out=$4
+mkdir -p "$out" && out=$(cd "$out" && pwd) # absolute: makensis resolves paths from its script's folder
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
