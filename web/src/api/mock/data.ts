@@ -151,4 +151,5 @@ export const defaultSettings: Settings = {
   aiModel: '',
   aiKeySet: false,
   autosaveHistoryDays: 30,
+  checkUpdates: true,
 }

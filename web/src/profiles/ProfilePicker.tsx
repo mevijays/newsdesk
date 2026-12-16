@@ -5,6 +5,7 @@ import { safeColor } from '../lib/colors'
 import { useHeading } from '../lib/hooks'
 import { siteAddress, whenUsed } from '../lib/text'
 import { FrontPage } from '../shell/FrontPage'
+import { UpdateNotice } from '../shell/UpdateNotice'
 import { useApp } from '../state/app'
 import { Avatar, Badge, Button, buttonClass, Icon } from '../ui'
 
@@ -33,6 +34,7 @@ export function ProfilePicker() {
         </>
       }
     >
+      <UpdateNotice className="-mt-4 mb-8 rounded-md border" />
       {profiles.length ? <Profiles profiles={profiles} /> : <Welcome />}
     </FrontPage>
   )

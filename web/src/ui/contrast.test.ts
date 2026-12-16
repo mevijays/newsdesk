@@ -19,6 +19,7 @@ const contrast = (a: string, b: string) => {
 }
 
 const text: [string, string[]][] = [
+  // The update notice: ink text, an accent icon and buttons on accent-wash.
   ['ink', ['paper', 'surface', 'sunken', 'accent-wash', 'danger-wash', 'warn-wash']],
   ['soft', ['paper', 'surface', 'sunken', 'accent-wash', 'danger-wash', 'warn-wash']],
   ['faint', ['paper', 'surface', 'sunken']],

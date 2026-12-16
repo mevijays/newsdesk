@@ -5,7 +5,8 @@ import * as R from './rules'
 import { Refused } from './rules'
 import * as seed from './seed'
 
-export type Flag = 'offline' | 'slow' | 'stale' | 'flaky' | 'large'
+/** "update": a newer NewsDesk release exists; "noupdates": a build without the update check. */
+export type Flag = 'offline' | 'slow' | 'stale' | 'flaky' | 'large' | 'update' | 'noupdates'
 
 type MockPost = Post & { content: string; theirs?: RemotePost; sentRevision?: number }
 

@@ -1,0 +1,21 @@
+How to open NewsDesk
+====================
+
+1. Drag NewsDesk into the Applications folder.
+2. Open the Applications folder and double-click NewsDesk.
+
+This copy of NewsDesk is not yet signed by Apple, so the first time
+macOS says it cannot check it. To open it anyway:
+
+  macOS 15 and later
+  - Click Done.
+  - Open System Settings > Privacy & Security.
+  - Scroll down to "NewsDesk was blocked" and click Open Anyway.
+  - Enter your Mac password and click Open.
+
+  macOS 13 and 14
+  - In the Applications folder, Control-click NewsDesk and choose Open.
+  - Click Open.
+
+You only do this once. After that NewsDesk opens with a double-click.
+NewsDesk opens in your web browser; it has no window of its own.

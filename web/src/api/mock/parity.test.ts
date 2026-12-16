@@ -151,6 +151,22 @@ const rows: Row[] = [
   { call: 'PUT settings/ai-key', body: { key: 'sk-1' }, status: 400, message: 'Save the AI address first, then the key.', go: 'setAIKey' },
   { call: 'PATCH settings', body: { aiBaseUrl: 'http://localhost:11435/v1' }, status: 200, go: 'patchSettings' },
   { call: 'PUT settings/ai-key', body: { key: 'sk-1' }, status: 204, go: 'setAIKey' },
+
+  // Updates: updates.go. Check now is refused while turned off, before the once-a-minute limit.
+  { call: 'GET updates', status: 200, go: 'getUpdates' },
+  { call: 'POST updates/dismiss', body: { version: 'latest' }, status: 400, code: 'invalid', message: 'The version is not valid.', go: 'dismissUpdate' },
+  { call: 'POST updates/dismiss', body: { version: '1.3.0-rc.1' }, status: 400, message: 'The version is not valid.', go: 'dismissUpdate' },
+  { call: 'POST updates/dismiss', body: { version: '1.3.0.1' }, status: 400, message: 'The version is not valid.', go: 'dismissUpdate' },
+  { call: 'POST updates/dismiss', body: {}, status: 400, message: 'The version is not valid.', go: 'dismissUpdate' },
+  { call: 'POST updates/dismiss', body: { version: 1 }, status: 400, message: 'The request is not valid.', go: 'readJSON' },
+  { call: 'POST updates/dismiss', body: { version: '1.3.0', why: 'x' }, status: 400, message: 'The request is not valid.', go: 'readJSON' },
+  { call: 'POST updates/dismiss', body: { version: 'v1.3' }, status: 200, go: 'dismissUpdate' },
+  { call: 'POST updates/check', status: 200, go: 'checkUpdates' },
+  { call: 'POST updates/check', status: 429, code: 'too_soon', message: 'NewsDesk checked a moment ago.', go: 'checkUpdates' },
+  { call: 'PATCH settings', body: { checkUpdates: 'yes' }, status: 400, message: 'The request is not valid.', go: 'readJSON' },
+  { call: 'PATCH settings', body: { checkUpdates: false }, status: 200, go: 'patchSettings' },
+  { call: 'POST updates/check', status: 409, code: 'updates_off', message: 'Checking for new versions is turned off.', go: 'checkUpdates' },
+  { call: 'PATCH settings', body: { checkUpdates: true }, status: 200, go: 'patchSettings' },
 ]
 
 describe('the pretend service keeps the service rules', () => {
@@ -232,6 +248,8 @@ describe('profile and settings rules', () => {
     ['private http address', () => R.settingsPatch({ aiBaseUrl: 'http://192.168.1.20:11434/v1' }), 'accepted'],
     ['stored key flag', () => R.settingsPatch({ aiKeySet: true }), '400 The request is not valid.'],
     ['active profile', () => R.settingsPatch({ activeProfileId: 'x' }), '400 The request is not valid.'],
+    ['update check setting', () => R.settingsPatch({ checkUpdates: false }), 'accepted'],
+    ['update version', () => R.updateVersion({ version: '2' }), '400 The version is not valid.'],
     ['manual without password', () => R.manualSignIn({ username: 'asha', appPassword: ' ' }), '400 Enter the username and the application password.'],
   ]
   for (const [name, f, want] of cases) it(name, () => expect(refused(f)).toBe(want))

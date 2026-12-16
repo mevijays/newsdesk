@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleDisplayName</key><string>NewsDesk</string>
+	<key>CFBundleExecutable</key><string>NewsDesk</string>
+	<key>CFBundleIconFile</key><string>NewsDesk</string>
+	<key>CFBundleIdentifier</key><string>app.newsdesk</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>NewsDesk</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>@NUMBER@</string>
+	<key>CFBundleVersion</key><string>@NUMBER@</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.news</string>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<!-- The window is the browser: the program only starts the service and exits, so no Dock icon. -->
+	<key>LSUIElement</key><true/>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>NewsDesk @VERSION@</string>
+</dict>
+</plist>

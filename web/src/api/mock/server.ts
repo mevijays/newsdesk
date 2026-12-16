@@ -7,6 +7,7 @@ import type { MockContext } from './m3'
 import { m4Routes } from './m4'
 import { newsroom, Refused, seedDesk, type Desk, type Flag, type Hooks } from './newsroom'
 import { reviewRoutes } from './review'
+import { updateRoutes } from './updates'
 import * as R from './rules'
 
 export type Scenario = 'empty' | 'several' | 'signedout' | 'stopped'
@@ -35,6 +36,7 @@ interface Options {
   flags?: Flag[]
   hooks?: Hooks
 }
+const MOCK_VERSION = '1.2.0'
 const blocked = (issue: Issue) => new Refused(422, issue.code, issue.title, issue)
 const notFound = () => new Refused(404, 'not_found', 'That item no longer exists.')
 
@@ -181,8 +183,9 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     ...healthRoutes(m3),
     ...companionRoutes(m3),
     ...m4Routes(m3),
+    ...updateRoutes(m3, MOCK_VERSION),
     ...writing,
-    ['GET', /^bootstrap$/, () => ({ version: '0.1.0-mock', profiles: state.profiles, settings: state.settings })],
+    ['GET', /^bootstrap$/, () => ({ version: MOCK_VERSION, profiles: state.profiles, settings: state.settings })],
     ['GET', /^profiles$/, () => ({ items: state.profiles })],
     ['POST', /^profiles\/check$/, (_, b) => check(b.url)],
     ['POST', /^profiles\/connect$/, (_, b) => connect(b)],

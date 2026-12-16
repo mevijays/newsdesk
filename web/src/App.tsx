@@ -14,6 +14,7 @@ import { FullScreen, Loading } from './shell/FullScreen'
 import { Shell } from './shell/Shell'
 import { StoriesPage } from './stories/list/StoriesPage'
 import { AppProvider } from './state/app'
+import { UpdatesProvider } from './state/updates'
 import { Button, Skeleton, ToastProvider } from './ui'
 
 // The editor is large. Lists and the dashboard open without it.
@@ -72,7 +73,9 @@ export function App() {
       return (
         <ToastProvider>
           <AppProvider boot={phase.boot} onQuit={() => setPhase({ name: 'quit' })}>
-            <AppRoutes />
+            <UpdatesProvider>
+              <AppRoutes />
+            </UpdatesProvider>
           </AppProvider>
         </ToastProvider>
       )

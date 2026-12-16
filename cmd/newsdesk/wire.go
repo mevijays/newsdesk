@@ -29,6 +29,8 @@ type backend struct {
 	companion core.Companion
 	// Milestone 4.
 	links core.Links
+	// Milestone 5; nil when the build has no update repository.
+	updates core.Updates
 }
 
 // openBackend connects the real implementations. The keychain is first used when
@@ -58,5 +60,6 @@ func openBackend(ctx context.Context, dir string, log *slog.Logger) (*backend, e
 	b.health = newHealth(b, log)
 	b.companion = newCompanion(b, log)
 	b.links = newLinks(b, log)
+	b.updates = newUpdates(b, db, dir, log)
 	return b, nil
 }

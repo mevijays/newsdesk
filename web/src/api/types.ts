@@ -71,6 +71,8 @@ export interface Settings {
   aiModel: string
   aiKeySet: boolean
   autosaveHistoryDays: number
+  /** Ask GitHub once a day whether a newer NewsDesk exists. On by default. */
+  checkUpdates: boolean
 }
 
 export interface Bootstrap {
@@ -438,4 +440,25 @@ export interface LinkCheck {
   problem: LinkProblem
   /** After redirects; '' when the same as url. */
   finalUrl: string
+}
+
+// Milestone 5: the notice of a newer NewsDesk release (GET /api/updates). The routes answer 404
+// in builds without an update repository and in development builds: then nothing is shown.
+
+export interface UpdateStatus {
+  /** Settings.checkUpdates. */
+  enabled: boolean
+  /** The running version. */
+  current: string
+  /** Set only while a release newer than current is known and checking is on. Without a leading "v". */
+  latest?: string
+  /** The release title as plain text, at most 80 letters. */
+  name?: string
+  /** Always https://github.com/<repository>/releases/... */
+  url?: string
+  publishedAt?: string
+  /** The last answer from GitHub. */
+  checkedAt?: string
+  /** "Not now" was chosen for latest or a newer version. */
+  dismissed: boolean
 }

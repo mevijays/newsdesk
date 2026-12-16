@@ -321,3 +321,23 @@ func TestReadRunInfo(t *testing.T) {
 		}
 	}
 }
+
+// Installers run --quit before they replace the program, which Windows keeps locked while it runs.
+func TestQuitFlagStopsTheService(t *testing.T) {
+	exe := build(t, "1.0.0")
+	h := newHome(t)
+	if out, err := h.command(exe, "--quit").CombinedOutput(); err != nil { // nothing running yet
+		t.Fatalf("--quit with no service: %v: %s", err, out)
+	}
+	if h.launch(exe) == "" {
+		return
+	}
+	wantProcesses(t, exe, 1)
+	if out, err := h.command(exe, "--quit").CombinedOutput(); err != nil {
+		t.Fatalf("--quit: %v: %s", err, out)
+	}
+	if held, err := desktop.Held(serviceLockPath(h.dir)); err != nil || held {
+		t.Fatalf("service lock still held after --quit (%v)", err)
+	}
+	wantProcesses(t, exe, 0)
+}

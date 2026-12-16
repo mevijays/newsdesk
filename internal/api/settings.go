@@ -26,6 +26,7 @@ func (s *server) patchSettings(w http.ResponseWriter, r *http.Request) error {
 		AIBaseURL           *string `json:"aiBaseUrl"`
 		AIModel             *string `json:"aiModel"`
 		AutosaveHistoryDays *int    `json:"autosaveHistoryDays"`
+		CheckUpdates        *bool   `json:"checkUpdates"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		return err
@@ -66,6 +67,7 @@ func (s *server) patchSettings(w http.ResponseWriter, r *http.Request) error {
 	set(&settings.AIBaseURL, in.AIBaseURL)
 	set(&settings.AIModel, in.AIModel)
 	set(&settings.AutosaveHistoryDays, in.AutosaveHistoryDays)
+	set(&settings.CheckUpdates, in.CheckUpdates)
 	loginChanged := in.StartAtLogin != nil && *in.StartAtLogin != settings.StartAtLogin && s.SetStartAtLogin != nil
 	set(&settings.StartAtLogin, in.StartAtLogin)
 	if loginChanged {

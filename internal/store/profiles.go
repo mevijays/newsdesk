@@ -149,6 +149,31 @@ func (d *DB) SaveSettings(ctx context.Context, s core.Settings) error {
 	return wrap(d.write(ctx, func(tx *sql.Tx) error { return saveSettings(ctx, tx, s) }), "save settings")
 }
 
+// GetUpdateState returns what internal/updates keeps between runs: the newest
+// release seen, when to ask GitHub next and the dismissed version. Its own row,
+// so that saving settings and saving this never overwrite each other.
+func (d *DB) GetUpdateState(ctx context.Context) (core.UpdateState, error) {
+	var s core.UpdateState
+	err := d.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = 'updates'`).Scan(jsonDest{&s})
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	if err != nil {
+		return core.UpdateState{}, wrap(err, "read update state")
+	}
+	return s, nil
+}
+
+func (d *DB) SaveUpdateState(ctx context.Context, s core.UpdateState) error {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	_, err = d.exec(ctx, `INSERT INTO settings (key, value) VALUES ('updates', ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, string(b))
+	return wrap(err, "save update state")
+}
+
 func (d *DB) LogActivity(ctx context.Context, profileID, kind, message string) error {
 	_, err := d.exec(ctx, `INSERT INTO activity_log (profile_id, kind, message, created_at) VALUES (?, ?, ?, ?)`,
 		profileID, kind, message, time.Now().UnixMilli())

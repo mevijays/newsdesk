@@ -207,6 +207,50 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+// Installs from before milestone 5 have no checkUpdates in their stored
+// settings; they must get the update check on, like a new install. A user who
+// turned it off keeps it off.
+func TestCheckUpdatesSetting(t *testing.T) {
+	d := testDB(t)
+	if !must(d.GetSettings(ctx))(t).CheckUpdates {
+		t.Error("a new install has the update check off")
+	}
+	must(d.db.Exec(`INSERT INTO settings (key, value) VALUES ('settings', ?)`,
+		`{"theme":"dark","missedSchedule":"publish","checkWordPressOrg":true,"startAtLogin":false,"activeProfileId":"a","aiBaseUrl":"","aiModel":"","aiKeySet":false,"autosaveHistoryDays":45}`))(t)
+	if s := must(d.GetSettings(ctx))(t); !s.CheckUpdates || s.Theme != "dark" {
+		t.Errorf("settings stored before milestone 5: %+v", s)
+	}
+	s := must(d.GetSettings(ctx))(t)
+	s.CheckUpdates = false
+	ok(t, d.SaveSettings(ctx, s))
+	if must(d.GetSettings(ctx))(t).CheckUpdates {
+		t.Error("turned off, but read back on")
+	}
+	equal(t, count(t, d, `SELECT value ->> 'checkUpdates' FROM settings WHERE key = 'settings'`), 0)
+}
+
+func TestUpdateState(t *testing.T) {
+	d := testDB(t)
+	equal(t, must(d.GetUpdateState(ctx))(t), core.UpdateState{})
+	when := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
+	want := core.UpdateState{
+		Release:   &core.UpdateRelease{Version: "1.2.0", Name: "NewsDesk 1.2", URL: "https://github.com/o/n/releases/tag/v1.2.0", PublishedAt: &when},
+		ETag:      `W/"abc"`,
+		CheckedAt: &when,
+		NextAt:    &when,
+		Dismissed: "1.1.0",
+		Failure:   "status 403",
+	}
+	ok(t, d.SaveUpdateState(ctx, want))
+	equal(t, must(d.GetUpdateState(ctx))(t), want)
+	// Separate from the settings: saving one leaves the other.
+	s := must(d.GetSettings(ctx))(t)
+	s.Theme = "light"
+	ok(t, d.SaveSettings(ctx, s))
+	equal(t, must(d.GetUpdateState(ctx))(t), want)
+	equal(t, must(d.GetSettings(ctx))(t).Theme, "light")
+}
+
 func TestPostRoundTripAndLocking(t *testing.T) {
 	d := testDB(t)
 	ok(t, d.SaveMedia(ctx, core.Media{ID: "m", ProfileID: "a", FileName: "m.jpg", MIME: "image/jpeg"}))

@@ -8,3 +8,5 @@
 *.db
 *.db-wal
 *.db-shm
+/dist/
+/cmd/newsdesk/rsrc_windows_*.syso

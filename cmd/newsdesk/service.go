@@ -79,6 +79,9 @@ func serve(dir string) (err error) {
 	if b.reviews != nil {
 		running.Go(func() { b.reviews.Run(work) })
 	}
+	if b.updates != nil {
+		running.Go(func() { b.updates.Run(work) })
+	}
 	running.Go(func() {
 		if err := b.media.RemoveOrphans(work, b.store); err != nil && work.Err() == nil {
 			log.Warn("orphan picture files not removed", "err", err)
@@ -96,7 +99,7 @@ func serve(dir string) (err error) {
 	srv := &http.Server{
 		Handler: api.New(api.Deps{
 			Store: b.store, Secrets: b.secrets, WordPress: b.wordpress, Sync: b.sync, Media: b.media,
-			AI: b.ai, Reviews: b.reviews, Health: b.health, Companion: b.companion, Links: b.links, SecretLost: b.secretLost, UI: web.Files(),
+			AI: b.ai, Reviews: b.reviews, Health: b.health, Companion: b.companion, Links: b.links, Updates: b.updates, SecretLost: b.secretLost, UI: web.Files(),
 			Version: core.Version, Port: info.Port, ControlSecret: info.Secret,
 			Quit: stop, SetStartAtLogin: setStartAtLogin, Log: log,
 		}),

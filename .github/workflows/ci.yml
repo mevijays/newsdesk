@@ -1,0 +1,52 @@
+# Checks every push and pull request. The release workflow runs it too, before it builds.
+# Browser tests (make e2e) are not run here: they need the Docker WordPress sites.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Web
+        working-directory: web
+        run: |
+          npm ci
+          npx tsc --noEmit -p .
+          npx vitest run
+          npm run build
+
+      - name: Go format and vet
+        run: |
+          test -z "$(gofmt -l cmd internal companion)" || { gofmt -l cmd internal companion; exit 1; }
+          go vet ./...
+          GOOS=windows go vet ./...
+          go vet -tags e2etest ./cmd/...
+
+      - name: Go tests
+        run: go test -race -count=1 -timeout 30m ./...
+
+      - name: Builds
+        run: |
+          make build
+          make e2e-build
+          if strings bin/newsdesk | grep -q TEST-ONLY; then echo "test switches in the release binary"; exit 1; fi
+          GOOS=windows CGO_ENABLED=0 go build -o /dev/null ./cmd/newsdesk

@@ -376,6 +376,22 @@ paths:
       summary: "Check the links of a story from this computer. Body: {urls: string[]}, 1 to 50 absolute http(s) URLs."
       description: One LinkCheck per URL, in the same order. 400 invalid for an empty or too long list; 503 offline when this computer has no connection at all.
       responses: { "200": { content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/LinkCheck" } } } } } }
+  # Milestone 5: the notice of a newer NewsDesk release. Every route answers 404 not_found in builds
+  # without an update repository and in development builds; the page then shows nothing.
+  /api/updates:
+    get:
+      summary: What is known about newer releases. Makes no request to GitHub.
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/UpdateStatus" } } } } }
+  /api/updates/check:
+    post:
+      summary: Ask GitHub now. No body.
+      description: 409 updates_off while Settings.checkUpdates is false; 429 too_soon within a minute of the last Check now; 503 offline when GitHub could not be reached or its answer was not usable.
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/UpdateStatus" } } } } }
+  /api/updates/dismiss:
+    post:
+      summary: "Not now. Body: {version: string}, a release version such as 1.3.0 or v1.3"
+      description: The notice stays hidden for this version and older ones, and returns for a newer one. 400 invalid for anything else.
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/UpdateStatus" } } } } }
   /api/settings:
     get:
       responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Settings" } } } } }
@@ -388,6 +404,19 @@ paths:
       responses: { "202": { description: Stopping } }
 components:
   schemas:
+    UpdateStatus:
+      type: object
+      description: core.UpdateStatus. latest, name, url and publishedAt are present only while a release newer than current is known and checking is on.
+      required: [enabled, current, dismissed]
+      properties:
+        enabled: { type: boolean, description: Settings.checkUpdates }
+        current: { type: string, description: The running version }
+        latest: { type: string, description: "Newest release version, without a leading v" }
+        name: { type: string, description: "Release title as plain text, at most 80 letters. Release notes are never sent" }
+        url: { type: string, description: "Always https://github.com/<repository>/releases/..." }
+        publishedAt: { type: string, format: date-time }
+        checkedAt: { type: string, format: date-time, description: "Last answer from GitHub" }
+        dismissed: { type: boolean, description: "Not now was chosen for latest or a newer version" }
     LinkCheck:
       type: object
       required: [url, ok, status, problem, finalUrl]
@@ -405,7 +434,7 @@ components:
           type: object
           required: [code, message]
           properties:
-            code: { type: string, description: "session_required, bad_host, bad_origin, invalid, not_found, stale, busy, in_use, offline, internal, or an Issue code" }
+            code: { type: string, description: "session_required, bad_host, bad_origin, invalid, not_found, stale, busy, in_use, offline, internal, updates_off, too_soon, or an Issue code" }
             message: { type: string }
             issue: { $ref: "#/components/schemas/Issue" }
     Connection:

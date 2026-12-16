@@ -2,6 +2,7 @@ import { useApp } from '../../state/app'
 import { Button, Card, RadioGroup, Switch, type Choice } from '../../ui'
 import type { Settings } from '../../api/types'
 import { AISettings } from './AISettings'
+import { UpdateSettings } from './UpdateSettings'
 
 const themes: Choice<Settings['theme']>[] = [
   { value: 'system', label: 'Same as this computer' },
@@ -44,6 +45,7 @@ export function AppSettings() {
             checked={settings.startAtLogin}
             onChange={(startAtLogin) => changeSettings({ startAtLogin })}
           />
+          <UpdateSettings />
         </div>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
           <p className="text-sm text-faint">NewsDesk version {version}</p>

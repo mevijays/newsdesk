@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The favicon, inset to the size macOS gives app icons, with a soft shadow. -->
+  <defs>
+    <filter id="s" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <g filter="url(#s)"><g transform="translate(100 100) scale(25.75)">
+    <rect width="32" height="32" rx="7.2" fill="#0b5d57"/>
+    <path fill="#fff" d="M6 7h20v4H6zM6 13h20v1.4H6zM6 18h9v7H6zM18 18h8v1.8h-8zM18 20.6h8v1.8h-8zM18 23.2h8V25h-8z"/>
+  </g></g>
+</svg>

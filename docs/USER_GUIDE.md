@@ -41,6 +41,23 @@ In **Settings > This computer** you can choose **Start NewsDesk when I log in**.
 
 > Screenshot: the first screen, "Where are you working today?"
 
+### New versions
+
+When a newer version of NewsDesk is ready, a short notice appears at the top of the page.
+It says which version is new and when it came out.
+
+- **Download from GitHub** opens the download page in a new tab. Install the new version like the first one.
+  Your stories and settings stay as they are.
+- **Not now** hides the notice for this version. It comes back only when an even newer version is ready.
+
+NewsDesk never downloads or installs anything by itself.
+
+To look for a new version, NewsDesk asks GitHub once a day. GitHub sees your computer's internet address
+and the NewsDesk version number. It learns nothing about you, your sites or your stories.
+To stop this, open **Settings > This computer** and turn off **Check for new versions of NewsDesk**.
+**Check now** there asks at once, at most once a minute.
+If GitHub cannot be reached, NewsDesk says nothing and tries again the next day.
+
 ## 2. Connect a site
 
 A **profile** is one WordPress site and your account on it.

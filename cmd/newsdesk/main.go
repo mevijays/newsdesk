@@ -32,6 +32,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	isService := flags.Bool("serve", false, "run the background service")
 	version := flags.Bool("version", false, "print the version")
 	noBrowser := flags.Bool("no-browser", false, "print the address instead of opening the browser")
+	quit := flags.Bool("quit", false, "stop the background service, if it runs, and wait until it has stopped")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -45,6 +46,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = fmt.Errorf("NewsDesk cannot use its data folder.\n\n%w", err)
 	} else if *isService {
 		err = serve(dir)
+	} else if *quit {
+		err = stopService(context.Background(), dir)
 	} else {
 		err = launch(context.Background(), dir, *noBrowser, stdout)
 	}
@@ -53,7 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	// The launcher reads the service's stderr to explain why it did not start.
 	fmt.Fprintln(stderr, err)
-	if !*isService && !*noBrowser {
+	if !*isService && !*noBrowser && !*quit {
 		desktop.ShowError("NewsDesk could not start", err.Error())
 	}
 	return 1

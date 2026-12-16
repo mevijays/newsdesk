@@ -309,7 +309,7 @@ func TestSettings(t *testing.T) {
 	if got != core.DefaultSettings() {
 		t.Fatalf("%+v", got)
 	}
-	e.api("PATCH", "/api/settings", `{"theme":"dark","missedSchedule":"publish","checkWordPressOrg":true,"startAtLogin":true,"aiBaseUrl":" https://ai.example/v1/ ","aiModel":" m ","autosaveHistoryDays":7}`, 200, &got)
+	e.api("PATCH", "/api/settings", `{"theme":"dark","missedSchedule":"publish","checkWordPressOrg":true,"startAtLogin":true,"aiBaseUrl":" https://ai.example/v1/ ","aiModel":" m ","autosaveHistoryDays":7,"checkUpdates":false}`, 200, &got)
 	want := core.Settings{Theme: "dark", MissedSchedule: "publish", CheckWordPressOrg: true, StartAtLogin: true, AIBaseURL: "https://ai.example/v1", AIModel: "m", AutosaveHistoryDays: 7}
 	if got != want || e.store.settings != want {
 		t.Fatalf("%+v", got)

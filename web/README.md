@@ -40,6 +40,8 @@ Add flags after a comma to `several`, for example `/p/p-harbour/stories?mock=sev
 | `stale` | A story you open is changed “in another window” 6 seconds later. Type meanwhile to get the choice between versions; leave it alone to see a quiet reload |
 | `flaky` | NewsDesk stops answering 20 to 50 seconds after the start, then comes back. Type in a story during that time |
 | `large` | 10,000 more stories in the Harbour Post |
+| `update` | A newer NewsDesk release exists: the notice shows under the top bar and in Settings |
+| `noupdates` | A build without the update check: no notice, and no switch in Settings |
 
 Images are drawn in the page. The mock swaps `/api/.../file` and site image addresses in `<img>` and preview frames for local `blob:` and `data:` pictures, so cropping, turning and uploads show real results.
 

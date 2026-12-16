@@ -13,6 +13,7 @@ import { FocusContext } from './layout'
 import { Sidebar } from './Sidebar'
 import { SyncIndicator } from './SyncIndicator'
 import { UnsavedNotice } from './UnsavedNotice'
+import { UpdateNotice } from './UpdateNotice'
 
 export function Shell() {
   const { profileId = '' } = useParams()
@@ -67,6 +68,7 @@ export function Shell() {
           )}
           <div className="flex min-w-0 flex-1 flex-col">
             {!focus && <TopBar onMenu={() => setDrawerAt(key)} onShortcuts={() => setShortcuts(true)} />}
+            {!focus && <UpdateNotice />}
             <UnsavedNotice />
             {profile.status === 'needs_reconnect' && (
               <div className="flex flex-wrap items-center justify-between gap-3 bg-warn-wash px-4 py-3 sm:px-8">

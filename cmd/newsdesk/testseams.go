@@ -14,3 +14,6 @@ func masterKeyStore(dir string) secrets.KeyStore { return secrets.OSKeyStore() }
 
 // siteHTTPClient is nil: the WordPress client and media library use their own.
 func siteHTTPClient(dir string) *http.Client { return nil }
+
+// updateAPIBase is "": the update check asks the real GitHub API.
+func updateAPIBase(dir string) string { return "" }

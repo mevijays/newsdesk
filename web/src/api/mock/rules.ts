@@ -298,7 +298,7 @@ export function aiAddress(raw: string) {
 
 /** PATCH /settings. */
 export function settingsPatch(b: unknown) {
-  const s = { ...body(b, { theme: 'string', missedSchedule: 'string', checkWordPressOrg: 'boolean', startAtLogin: 'boolean', aiBaseUrl: 'string', aiModel: 'string', autosaveHistoryDays: 'int' }) }
+  const s = { ...body(b, { theme: 'string', missedSchedule: 'string', checkWordPressOrg: 'boolean', startAtLogin: 'boolean', aiBaseUrl: 'string', aiModel: 'string', autosaveHistoryDays: 'int', checkUpdates: 'boolean' }) }
   for (const k of Object.keys(s)) if (s[k] === null) delete s[k]
   if (s.theme !== undefined && !['system', 'light', 'dark'].includes(s.theme)) throw invalid('The theme must be system, light or dark.')
   if (s.missedSchedule !== undefined && !['ask', 'publish'].includes(s.missedSchedule)) throw invalid('Missed schedule must be ask or publish.')
@@ -374,4 +374,21 @@ export function statsDays(q: URLSearchParams) {
   const n = Number(v)
   if (![7, 30, 90].includes(n) || !/^[+-]?\d+$/.test(v)) throw invalid('Choose 7, 30 or 90 days.')
   return n
+}
+
+// Updates (milestone 5): internal/api/updates.go.
+
+/** POST /updates/dismiss: a release version such as 1.3.0 or v1.3. */
+export function updateVersion(b: unknown) {
+  const v = body(b, { version: 'string' }).version
+  if (typeof v !== 'string' || !/^v?[0-9]{1,9}\.[0-9]{1,9}(\.[0-9]{1,9})?$/.test(v)) throw invalid('The version is not valid.')
+  return v
+}
+
+/** POST /updates/check: refused while turned off, and within a minute of the last check. */
+export const CHECK_GAP_MS = 60_000
+export const updateRefusals = {
+  off: () => new Refused(409, 'updates_off', 'Checking for new versions is turned off. Turn it on first.'),
+  tooSoon: () => new Refused(429, 'too_soon', 'NewsDesk checked a moment ago. Try again in a minute.'),
+  offline: () => new Refused(503, 'offline', 'NewsDesk could not check for a new version just now. It will try again tomorrow.'),
 }

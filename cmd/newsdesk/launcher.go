@@ -20,6 +20,7 @@ import (
 const (
 	startTimeout = time.Minute // a database upgrade can take a while
 	pollInterval = 50 * time.Millisecond
+	quitTimeout  = 30 * time.Second // the service finishes saving before it stops
 )
 
 // runInfo is run.json: how the launcher reaches the service.
@@ -73,6 +74,9 @@ func (i runInfo) call(ctx context.Context, method, path string, want int, out an
 }
 
 func launch(ctx context.Context, dir string, noBrowser bool, stdout io.Writer) error {
+	if exe, err := os.Executable(); err == nil && desktop.FromDiskImage(exe) {
+		return errFromDiskImage
+	}
 	// Launchers take turns. Twice the timeout, so one that has to wait outlasts a slow start.
 	waitCtx, cancel := context.WithTimeout(ctx, 2*startTimeout)
 	defer cancel()
@@ -102,6 +106,32 @@ func launch(ctx context.Context, dir string, noBrowser bool, stdout io.Writer) e
 		return errors.New("NewsDesk is running, but the browser could not be opened. Choose a default browser in the system settings and open NewsDesk again.")
 	}
 	return nil
+}
+
+var errFromDiskImage = errors.New("Drag NewsDesk into the Applications folder first, then open it from there.\n\nIt cannot run from the disk image it came in.")
+
+// stopService asks a running service to quit and waits until its lock is free,
+// so that an installer can replace the program file. No service is not an error.
+func stopService(ctx context.Context, dir string) error {
+	ctx, cancel := context.WithTimeout(ctx, quitTimeout)
+	defer cancel()
+	asked := false
+	for {
+		info, err := findService(ctx, dir)
+		switch {
+		case errors.Is(err, errNotRunning):
+			return nil
+		case err == nil && !asked:
+			asked = info.call(ctx, "POST", "/control/quit", http.StatusAccepted, nil) == nil
+		case err != nil && !errors.Is(err, errNotReady):
+			return fmt.Errorf("NewsDesk cannot use its data folder.\n\n%w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return errors.New("NewsDesk did not stop in time. Close it from its menu, or restart the computer, and try again.")
+		case <-time.After(pollInterval):
+		}
+	}
 }
 
 // ensureService returns a running service of this version, starting or replacing one as needed.

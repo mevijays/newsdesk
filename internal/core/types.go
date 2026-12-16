@@ -11,6 +11,10 @@ import (
 // Version is set at build time.
 var Version = "dev"
 
+// UpdateRepo is the GitHub repository ("owner/name") whose releases the update
+// notice reads. Set at build time with -ldflags -X; empty turns the check off.
+var UpdateRepo = ""
+
 // Profile is one WordPress site plus the account used on it.
 // It never carries the application password; see Secrets.
 type Profile struct {
@@ -295,6 +299,7 @@ type Settings struct {
 	AIModel             string `json:"aiModel"`   // model name the endpoint expects
 	AIKeySet            bool   `json:"aiKeySet"`  // read-only
 	AutosaveHistoryDays int    `json:"autosaveHistoryDays"`
+	CheckUpdates        bool   `json:"checkUpdates"` // once a day, ask GitHub whether a newer NewsDesk exists; on by default
 }
 
 // DefaultSettings is what a first launch starts with.
@@ -303,5 +308,6 @@ func DefaultSettings() Settings {
 		Theme:               "system",
 		MissedSchedule:      "ask",
 		AutosaveHistoryDays: 30,
+		CheckUpdates:        true,
 	}
 }

@@ -47,6 +47,15 @@ describe.each(['light', 'dark'])('accessibility, %s theme', { timeout: 30_000 },
     expect(await violations()).toEqual([])
   })
 
+  it('update notice has no axe violations', async () => {
+    document.documentElement.dataset.theme = theme
+    renderApp('/p/p-harbour/dashboard', 'several', ['update'])
+    await ready('Dashboard')
+    await screen.findByRole('link', { name: /Download from GitHub/ }, { timeout: 5000 })
+    await new Promise((r) => setTimeout(r, 300))
+    expect(await violations()).toEqual([])
+  })
+
   it('publish dialog with the checklist has no axe violations', async () => {
     document.documentElement.dataset.theme = theme
     const { user } = renderApp('/p/p-harbour/stories/p-harbour-s2', 'several')

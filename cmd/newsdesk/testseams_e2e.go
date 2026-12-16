@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"newsdesk/internal/core"
@@ -57,4 +58,24 @@ func (o offlineSwitch) RoundTrip(r *http.Request) (*http.Response, error) {
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 	}
 	return o.next.RoundTrip(r)
+}
+
+// UpdateAPISwitch is a file whose first line, an http:// address on this
+// computer, replaces the GitHub API for the update check, so browser tests can
+// answer with their own releases. It is read when the service starts. Without
+// it the test build never reaches GitHub either.
+const UpdateAPISwitch = "TEST-ONLY-update-api"
+
+func updateAPIBase(dir string) string {
+	const nowhere = "http://127.0.0.1:9" // the discard port: refused at once
+	b, err := os.ReadFile(filepath.Join(dir, UpdateAPISwitch))
+	if err != nil {
+		return nowhere
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
+	line = strings.TrimSpace(line)
+	if !strings.HasPrefix(line, "http://127.0.0.1:") && !strings.HasPrefix(line, "http://localhost:") {
+		return nowhere
+	}
+	return line
 }

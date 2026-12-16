@@ -47,8 +47,11 @@ type Deps struct {
 	Companion core.Companion
 	// Milestone 4. Optional like the above.
 	Links core.Links
-	Media *media.Library
-	UI    fs.FS // rooted at index.html
+	// Milestone 5. Optional: nil in builds without an update repository and in
+	// development builds.
+	Updates core.Updates
+	Media   *media.Library
+	UI      fs.FS // rooted at index.html
 
 	Version       string
 	Port          int    // the port of the 127.0.0.1 listener
@@ -86,6 +89,8 @@ type server struct {
 	launches    map[string]time.Time
 	connections map[string]*connection // by public ID
 	callbacks   map[string]*connection // by secret state; removed on first use
+	// updateCheckAt is the last Check now that reached the update service.
+	updateCheckAt time.Time
 }
 
 // New returns the handler for the whole local server.
@@ -212,6 +217,10 @@ func (s *server) apiRoutes() map[string]apiRoute {
 		"GET /api/companion.zip":    s.companionZip,
 		// Package M: links.go
 		"POST /api/links/check": s.checkLinks,
+		// Milestone 5: updates.go
+		"GET /api/updates":          s.getUpdates,
+		"POST /api/updates/check":   s.checkUpdates,
+		"POST /api/updates/dismiss": s.dismissUpdate,
 
 		"GET /api/settings":   s.getSettings,
 		"PATCH /api/settings": s.patchSettings,

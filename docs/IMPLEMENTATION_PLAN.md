@@ -233,7 +233,8 @@ macOS app in a DMG, Windows installer and portable EXE, signing and notarisation
 | 2 | Companion plugin | Accepted; we write any required plugin ourselves |
 | 3 | Languages | English, Hindi in Unicode, and Hinglish |
 | 4 | AI | Optional. Each publisher enters their own OpenAI-compatible endpoint and key |
-| 5 | Apple Developer account and Windows signing certificate | Open; needed at milestone 5 |
+| 5 | Apple Developer account and Windows signing certificate | 2026-12-16: release unsigned for now; signing and notarisation switch on once they exist (docs/RELEASING.md) |
+| 6 | Release name, update source, Windows testing | 2026-12-16: keep the name NewsDesk; update notice reads GitHub releases of mevijays/newsdesk, to be made public; no Windows PC yet, so docs/WINDOWS_TEST.md is run later |
 
 ## 8. Evidence
 
