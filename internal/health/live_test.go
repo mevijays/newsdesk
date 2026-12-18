@@ -159,13 +159,18 @@ func TestLiveStatsMatchWPCLI(t *testing.T) {
 			for _, d := range st.PerDay {
 				published += d.Count
 			}
-			if len(st.PerDay) != days || st.Partial || sum(st.PerAuthor) != published || len(st.PerCategory) == 0 || len(st.Issues) != 0 {
+			// The seeded posts age, so a short window can be empty.
+			if len(st.PerDay) != days || st.Partial || sum(st.PerAuthor) != published || (published > 0) != (len(st.PerCategory) > 0) || len(st.Issues) != 0 {
 				t.Errorf("%d days: %d days, partial %v, %d by author of %d, issues %+v", days, len(st.PerDay), st.Partial, sum(st.PerAuthor), published, st.Issues)
 			}
 			for _, c := range append(st.PerAuthor, st.PerCategory...) {
 				if strings.HasPrefix(c.Name, "Author ") || strings.HasPrefix(c.Name, "Category ") {
 					t.Errorf("no name for %+v", c)
 				}
+			}
+			if published == 0 {
+				t.Logf("%s as %s, %d days: totals %v, nothing published", name, user, days, st.Totals)
+				continue
 			}
 			t.Logf("%s as %s, %d days: totals %v, %d published, top author %q, top category %q", name, user, days, st.Totals, published, st.PerAuthor[0].Name, st.PerCategory[0].Name)
 		}

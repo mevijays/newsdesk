@@ -56,6 +56,10 @@ export interface Connection {
   state: 'pending' | 'complete' | 'rejected' | 'failed' | 'expired'
   mode: 'auto' | 'manual'
   authorizeUrl: string
+  /** The approval link without a return address, for pasting the password. */
+  manualUrl: string
+  /** The site refused the link with a return address, so the connection uses manual mode. */
+  returnBlocked?: boolean
   check?: SiteCheck
   profile?: Profile
   issue?: Issue

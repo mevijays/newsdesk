@@ -178,6 +178,8 @@ type fakeWP struct {
 	revoked  []string
 	revoke   func(context.Context) error
 	callback string // last one given to AuthorizeURL
+	blocked  bool   // ApprovalBlocked answers this
+	probed   []string
 }
 
 func (f *fakeWP) Check(context.Context, string) (core.SiteCheck, error) {
@@ -190,7 +192,18 @@ func (f *fakeWP) AuthorizeURL(c core.SiteCheck, name, id, callback string) (stri
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.callback = callback
-	return c.AuthorizeURL + "?" + url.Values{"app_name": {name}, "app_id": {id}, "success_url": {callback}}.Encode(), nil
+	q := url.Values{"app_name": {name}, "app_id": {id}}
+	if callback != "" {
+		q.Set("success_url", callback)
+	}
+	return c.AuthorizeURL + "?" + q.Encode(), nil
+}
+
+func (f *fakeWP) ApprovalBlocked(_ context.Context, link, plain string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.probed = append(f.probed, link, plain)
+	return f.blocked
 }
 
 func (f *fakeWP) Me(_ context.Context, c core.Credentials) (core.RemoteUser, error) {

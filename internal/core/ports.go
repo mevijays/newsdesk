@@ -262,6 +262,9 @@ type WordPress interface {
 	Check(ctx context.Context, rawURL string) (SiteCheck, error)
 	// AuthorizeURL builds the approval link. An empty callback gives the manual flow.
 	AuthorizeURL(check SiteCheck, appName, appID, callback string) (string, error)
+	// ApprovalBlocked reports whether the site refuses the approval link with a
+	// callback (link) but accepts it without one (plain). Network failures give false.
+	ApprovalBlocked(ctx context.Context, link, plain string) bool
 	// Me verifies credentials and returns the account with its capabilities.
 	Me(ctx context.Context, c Credentials) (RemoteUser, error)
 	// SiteVersion returns the core version if the account may see it, else "".

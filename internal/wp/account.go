@@ -58,6 +58,27 @@ func (c *Client) AuthorizeURL(check core.SiteCheck, appName, appID, callback str
 	return u.String(), nil
 }
 
+// ApprovalBlocked reports whether the site refuses the approval link with a
+// callback while it accepts the same link without one. Firewall rules against
+// server-side request forgery refuse links that contain a local address, and
+// 127.0.0.1 is the only callback WordPress accepts over http. Only the first
+// answer counts: without a sign-in WordPress redirects to the login page, which
+// some sites move or hide. A network failure gives false.
+func (c *Client) ApprovalBlocked(ctx context.Context, link, plain string) bool {
+	refused := func(u string) (refused, answered bool) {
+		resp, err := c.once(ctx, request{method: http.MethodGet, url: u, page: true, first: true, timeout: probeTimeout})
+		if err != nil {
+			return false, false
+		}
+		return resp.status >= 400, true
+	}
+	if r, ok := refused(link); !ok || !r {
+		return false
+	}
+	r, ok := refused(plain)
+	return ok && !r
+}
+
 // Me returns the signed-in account.
 func (c *Client) Me(ctx context.Context, cred core.Credentials) (core.RemoteUser, error) {
 	var w struct {

@@ -252,6 +252,41 @@ func TestConnectManual(t *testing.T) {
 	e.fail("POST", "/api/profiles/connect/none/manual", `{"username":"a","appPassword":"b"}`, 404, "not_found")
 }
 
+// A firewall that refuses links with a local address gets the paste flow.
+func TestConnectFallsBackWhenTheReturnIsBlocked(t *testing.T) {
+	e := newEnv(t)
+	c := e.start(`{"url":"news.example"}`)
+	if c.Mode != "auto" || c.ReturnBlocked || !strings.Contains(c.AuthorizeURL, "success_url=") || strings.Contains(c.ManualURL, "success_url") || c.ManualURL == "" {
+		t.Fatalf("%+v", c)
+	}
+	if len(e.wp.probed) != 2 || e.wp.probed[0] != c.AuthorizeURL || e.wp.probed[1] != c.ManualURL {
+		t.Fatalf("probed %v", e.wp.probed)
+	}
+
+	e.wp.blocked = true
+	c = e.start(`{"url":"news.example"}`)
+	if c.Mode != "manual" || !c.ReturnBlocked || c.AuthorizeURL != c.ManualURL || strings.Contains(c.AuthorizeURL, "success_url") {
+		t.Fatalf("%+v", c)
+	}
+	// The callback of a fallen-back connection is not accepted.
+	if body := e.wpReturns(approval("ann", "goodpass")).Body.String(); !strings.Contains(body, "no longer valid") {
+		t.Fatal(body)
+	}
+	e.api("POST", "/api/profiles/connect/"+c.ID+"/manual", `{"username":"ann","appPassword":"goodpass"}`, 200, &c)
+	if c.State != complete || !c.ReturnBlocked {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestManualConnectionIsNotProbed(t *testing.T) {
+	e := newEnv(t)
+	e.wp.check.AutoReturn = false
+	c := e.start(`{"url":"news.example"}`)
+	if c.Mode != "manual" || c.ReturnBlocked || c.AuthorizeURL != c.ManualURL || len(e.wp.probed) != 0 {
+		t.Fatalf("%+v %v", c, e.wp.probed)
+	}
+}
+
 func TestManualWorksInAutoMode(t *testing.T) {
 	e := newEnv(t)
 	c := e.start(`{"url":"news.example"}`)

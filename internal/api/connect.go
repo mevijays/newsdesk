@@ -45,13 +45,15 @@ type connection struct {
 }
 
 type connectionView struct {
-	ID           string          `json:"id"`
-	State        string          `json:"state"`
-	Mode         string          `json:"mode"`
-	AuthorizeURL string          `json:"authorizeUrl"`
-	Check        *core.SiteCheck `json:"check,omitempty"`
-	Profile      *core.Profile   `json:"profile,omitempty"`
-	Issue        *core.Issue     `json:"issue,omitempty"`
+	ID            string          `json:"id"`
+	State         string          `json:"state"`
+	Mode          string          `json:"mode"`
+	AuthorizeURL  string          `json:"authorizeUrl"`
+	ManualURL     string          `json:"manualUrl"`               // without a callback, for pasting
+	ReturnBlocked bool            `json:"returnBlocked,omitempty"` // the site refused the link with a callback
+	Check         *core.SiteCheck `json:"check,omitempty"`
+	Profile       *core.Profile   `json:"profile,omitempty"`
+	Issue         *core.Issue     `json:"issue,omitempty"`
 }
 
 var errNotPending = &apiError{http.StatusConflict, "stale", "This connection is no longer waiting. Start again.", nil}
@@ -104,8 +106,20 @@ func (s *server) startConnection(w http.ResponseWriter, r *http.Request) error {
 		c.view.Mode, state = "auto", rand.Text()
 		callback = s.origin + "/connect/callback/" + state
 	}
-	if c.view.AuthorizeURL, err = s.WordPress.AuthorizeURL(check, appName, appID, callback); err != nil {
+	if c.view.ManualURL, err = s.WordPress.AuthorizeURL(check, appName, appID, ""); err != nil {
 		return err
+	}
+	c.view.AuthorizeURL = c.view.ManualURL
+	if callback != "" {
+		if c.view.AuthorizeURL, err = s.WordPress.AuthorizeURL(check, appName, appID, callback); err != nil {
+			return err
+		}
+		// A firewall in front of the site may refuse links that contain a local
+		// address. The user would see only an error page, so paste instead.
+		if s.WordPress.ApprovalBlocked(r.Context(), c.view.AuthorizeURL, c.view.ManualURL) {
+			s.Log.Info("connect: the site refuses approval links that return to NewsDesk; using the paste flow")
+			c.view.Mode, c.view.AuthorizeURL, c.view.ReturnBlocked, state = "manual", c.view.ManualURL, true, ""
+		}
 	}
 
 	s.mu.Lock()

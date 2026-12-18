@@ -41,6 +41,7 @@ type Options struct {
 // Client implements core.WordPress. It is safe for concurrent use.
 type Client struct {
 	anon      *http.Client // follows redirects, never carries credentials
+	first     *http.Client // like anon, but returns the first answer
 	signed    *http.Client // carries credentials, stays on one origin
 	userAgent string
 	retryWait time.Duration
@@ -65,14 +66,15 @@ func New(o Options) *Client {
 		}
 	}
 	base.Jar = nil // a WordPress login cookie would switch REST to cookie authentication
-	anon, signed := base, base
+	anon, signed, first := base, base, base
 	anon.CheckRedirect = followAnonymous
 	signed.CheckRedirect = followSigned
+	first.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	ua := o.UserAgent
 	if ua == "" {
 		ua = "NewsDesk/" + core.Version
 	}
-	return &Client{anon: &anon, signed: &signed, userAgent: ua, retryWait: time.Second}
+	return &Client{anon: &anon, signed: &signed, first: &first, userAgent: ua, retryWait: time.Second}
 }
 
 var errDowngrade = errors.New("the site redirects from https to http")
@@ -183,6 +185,7 @@ type request struct {
 	size    int64 // of stream; -1 when unknown
 	timeout time.Duration
 	page    bool // only the first maxPage bytes matter
+	first   bool // answer with the first response, without following a redirect
 }
 
 // send performs the request. The error covers transport problems only.
@@ -232,6 +235,9 @@ func (c *Client) once(parent context.Context, r request) (*response, error) {
 	}
 	req.Header.Set("User-Agent", c.userAgent)
 	client := c.anon
+	if r.first {
+		client = c.first
+	}
 	if r.cred != nil {
 		if req.URL.Scheme != "https" && !isLocalHost(req.URL.Hostname()) {
 			return nil, &core.IssueError{Issue: issueInsecure(req.URL.Hostname())}

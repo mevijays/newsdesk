@@ -82,6 +82,9 @@ You or your admin can remove it at any time in WordPress, under **Users > Profil
 5. Choose **Yes, I approve of this connection**.
 6. Go back to NewsDesk. It continues by itself.
    If your site shows a password instead, copy it, come back and paste it.
+   If your site shows an error such as **403 Forbidden**, open **Did your site show an error or a password instead?** in NewsDesk and use the approval page without the return.
+
+Some sites have security settings that block the approval page when it is set to return to NewsDesk. NewsDesk notices this before it opens the tab and asks you to paste the password instead; it says so on the screen.
 7. Give the profile a name and a colour. You are ready.
 
 > Screenshot: the "Approve NewsDesk on your site" step
@@ -325,6 +328,7 @@ NewsDesk explains each problem in the app, with what to do. The most common mess
 | The site is not secure (no HTTPS) | The site uses plain http. Your password could be read on the way. | Ask your admin to set up https. |
 | The site's security certificate is not valid | Nobody can be sure it is the real site. | Check the address, and the date and time of your computer. Then ask your admin. |
 | The site blocks the connection NewsDesk needs | A security plugin or firewall blocks the REST API. | Ask your admin to allow addresses that start with `/wp-json/`. |
+| The approval page shows **403 Forbidden** | The site's firewall blocks links that contain a local address, such as NewsDesk's return address `127.0.0.1`. | Use the approval page without the return and paste the password. Your admin can also allow `/wp-admin/authorize-application.php`. |
 | Application passwords are switched off | The site or a security plugin does not allow them. | Ask your admin to allow application passwords. |
 | WordPress did not accept the sign-in | The application password is wrong or was removed. | Connect again (Settings > Reconnect). |
 | Connect to this site again | NewsDesk cannot sign in with the password it has. | Open the profile settings and choose **Reconnect**. |

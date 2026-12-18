@@ -439,12 +439,14 @@ components:
             issue: { $ref: "#/components/schemas/Issue" }
     Connection:
       type: object
-      required: [id, state, mode, authorizeUrl]
+      required: [id, state, mode, authorizeUrl, manualUrl]
       properties:
         id: { type: string, description: Not the callback state }
         state: { type: string, enum: [pending, complete, rejected, failed, expired] }
         mode: { type: string, enum: [auto, manual], description: "auto: WordPress returns the password by redirect. Manual paste works in both modes." }
         authorizeUrl: { type: string }
+        manualUrl: { type: string, description: "The approval link without a return address, for pasting the password. Equals authorizeUrl in manual mode." }
+        returnBlocked: { type: boolean, description: "The site refused the link with a return address (a firewall rule against local addresses), so the connection uses manual mode." }
         check: { $ref: "#/components/schemas/SiteCheck" }
         profile: { $ref: "#/components/schemas/Profile", description: Set when complete }
         issue: { $ref: "#/components/schemas/Issue", description: Set when failed }

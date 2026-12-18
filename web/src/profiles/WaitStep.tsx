@@ -53,12 +53,14 @@ interface Props {
 export function WaitStep({ conn, tabOpened, username, onSettled, onCancel }: Props) {
   usePoll(conn, onSettled)
   const manual = conn.mode === 'manual'
-  const link = isWebUrl(conn.authorizeUrl) && (
-    <a href={conn.authorizeUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent underline underline-offset-3">
-      Open the approval page <Icon name="external-link" />
-      <span className="sr-only">(new tab)</span>
-    </a>
-  )
+  const approvalLink = (href: string, text: string) =>
+    isWebUrl(href) && (
+      <a href={href} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent underline underline-offset-3">
+        {text} <Icon name="external-link" />
+        <span className="sr-only">(new tab)</span>
+      </a>
+    )
+  const link = approvalLink(conn.authorizeUrl, 'Open the approval page')
   const form = <ManualForm conn={conn} username={username} onSettled={onSettled} />
   return (
     <StepBody
@@ -76,6 +78,12 @@ export function WaitStep({ conn, tabOpened, username, onSettled, onCancel }: Pro
       )}
       {manual ? (
         <>
+          {conn.returnBlocked && (
+            <p className="max-w-prose rounded-lg bg-accent-wash p-4">
+              <Icon name="info-circle" className="text-accent" /> Your site’s security settings do not let the approval page return to
+              NewsDesk by itself, so this takes one more step: you copy the password your site shows.
+            </p>
+          )}
           <ol className="list-decimal space-y-2 ps-6 marker:font-semibold marker:text-accent">
             <li>In the new tab, sign in to your site as usual.</li>
             <li>Choose “Yes, I approve of this connection”.</li>
@@ -95,8 +103,15 @@ export function WaitStep({ conn, tabOpened, username, onSettled, onCancel }: Pro
           </p>
           <p>{link}</p>
           <details className="rounded-lg border border-line p-4">
-            <summary className="cursor-pointer font-semibold">Did your site show a password instead?</summary>
-            <div className="mt-4">{form}</div>
+            <summary className="cursor-pointer font-semibold">Did your site show an error or a password instead?</summary>
+            <div className="mt-4 space-y-4">
+              <p className="max-w-prose">
+                Some sites’ security settings block the approval page when it is set to return to NewsDesk. If you see an error such as
+                “403 Forbidden”, {approvalLink(conn.manualUrl, 'open the approval page without the return')}, approve NewsDesk, then
+                paste the password your site shows.
+              </p>
+              {form}
+            </div>
           </details>
         </>
       )}

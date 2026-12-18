@@ -96,8 +96,8 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
   }
 
   const view = (id: string): Connection => {
-    const { id: cid, state: s, mode, authorizeUrl, check: site, profile, issue } = state.connections[id]!
-    return { id: cid, state: s, mode, authorizeUrl, check: site, profile, issue }
+    const { id: cid, state: s, mode, authorizeUrl, manualUrl, returnBlocked, check: site, profile, issue } = state.connections[id]!
+    return { id: cid, state: s, mode, authorizeUrl, manualUrl, returnBlocked, check: site, profile, issue }
   }
 
   const poll = (id: string) => {
@@ -119,14 +119,19 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     const problem = site.issues.find((i) => i.severity === 'error')
     if (problem) throw blocked(problem)
     const id = `c-${state.next++}`
-    const mode = site.autoReturn ? 'auto' : 'manual'
+    // A host with "firewall" refuses approval links that return to NewsDesk.
+    const returnBlocked = site.autoReturn && hostOf(body.url).includes('firewall')
+    const mode = site.autoReturn && !returnBlocked ? 'auto' : 'manual'
     const { url, ...rest } = body
+    const manualUrl = `${location.origin}/mock-site?mode=manual`
     state.connections[id] = {
       ...rest,
       id,
       state: 'pending',
       mode,
       authorizeUrl: `${location.origin}/mock-site?mode=${mode}`,
+      manualUrl,
+      ...(returnBlocked && { returnBlocked }),
       check: site,
       host: hostOf(url),
       startedAt: Date.now(),

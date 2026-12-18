@@ -54,6 +54,7 @@ When creating a profile, words in the site address choose what happens. Use any 
 | `offline` | Site not reachable; a refresh later also fails as offline |
 | `warning` | Two warnings, connection allowed, writer account without image upload |
 | `manual` | Manual mode. Any username works except one containing `wrong`. The pretend site shows a password to paste |
+| `firewall` | The site's firewall refuses the link that returns to NewsDesk, so it falls back to manual mode with a note |
 | `rejected`, `expired`, `failed` | Auto mode that ends that way after about 4 seconds |
 | `waiting` | Auto mode that never finishes |
 | `writer`, `hindi` | Connects as a writer account; `hindi` uses Hindi names |

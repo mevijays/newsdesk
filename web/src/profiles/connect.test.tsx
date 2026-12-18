@@ -83,6 +83,29 @@ it('takes a pasted password in manual mode and refuses an ordinary one', async (
   expect(await screen.findByRole('heading', { name: 'You are connected' })).toBeVisible()
 })
 
+it('falls back to pasting when the site blocks the return to NewsDesk', async () => {
+  const { user, tab } = await checkSite('firewall.example')
+  await user.click(await screen.findByRole('button', { name: 'Connect' }))
+  expect(await screen.findByText(/security settings do not let the approval page return/)).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Approve NewsDesk, then paste the password' })).toBeVisible()
+  expect(tab.location.href).toContain('mode=manual')
+  await user.type(screen.getByLabelText('Username'), 'asha')
+  await user.type(screen.getByLabelText('Password made for NewsDesk'), 'abcd EFGH 1234 ijkl MNOP 5678')
+  await user.click(screen.getByRole('button', { name: 'Finish connecting' }))
+  expect(await screen.findByRole('heading', { name: 'You are connected' })).toBeVisible()
+})
+
+it('offers the approval page without the return when the site shows an error', async () => {
+  const { user } = await checkSite('waiting.example')
+  await user.click(await screen.findByRole('button', { name: 'Connect' }))
+  expect(screen.queryByText(/security settings do not let/)).not.toBeInTheDocument()
+  await user.click(await screen.findByText('Did your site show an error or a password instead?'))
+  const plain = screen.getByRole('link', { name: /without the return/ })
+  expect(plain).toHaveAttribute('href', expect.stringContaining('mode=manual'))
+  expect(plain).toHaveAttribute('target', '_blank')
+  expect(screen.getByRole('link', { name: /Open the approval page/ })).toHaveAttribute('href', expect.stringContaining('mode=auto'))
+})
+
 it('explains a blocking issue and offers no way past it', async () => {
   await checkSite('blocked.example')
   expect(await screen.findByRole('heading', { name: /does not let apps connect/ })).toBeVisible()

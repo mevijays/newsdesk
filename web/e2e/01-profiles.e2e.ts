@@ -24,8 +24,11 @@ async function reachPasswordForm(page: Page, site: Site) {
   await page.getByRole('button', { name: 'Connect' }).click()
   await (await popup).close()
   await expect(page.getByRole('heading', { name: /^Approve NewsDesk/ })).toBeVisible()
-  const more = page.getByText('Did your site show a password instead?')
-  if (await more.isVisible()) await more.click() // 7.2 returns the password by itself; 6.8 asks for it
+  // 7.2 returns the password by itself; 6.8 asks for it. No firewall blocks the return on the test sites.
+  await expect(page.getByText(/security settings do not let the approval page return/)).toHaveCount(0)
+  const more = page.getByText('Did your site show an error or a password instead?')
+  await expect(more).toHaveCount(site.key === 'wp72' ? 1 : 0)
+  if (site.key === 'wp72') await more.click()
 }
 
 /** Fills the password and always clears it again, so no failure output can carry it. */
