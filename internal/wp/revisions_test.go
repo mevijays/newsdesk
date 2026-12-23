@@ -66,7 +66,7 @@ func TestListRevisionsErrors(t *testing.T) {
 // TestLiveRevisions: WordPress keeps a revision per change of the text, with its
 // author; contributors may read their own story's revisions but not others'.
 func TestLiveRevisions(t *testing.T) {
-	onLiveSites(t, func(t *testing.T, l live) {
+	onBothWays(t, func(t *testing.T, l live) {
 		if !l.secure {
 			t.Skip("once per site is enough")
 		}

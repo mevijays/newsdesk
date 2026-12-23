@@ -199,6 +199,8 @@ func (c *Client) httpError(ctx context.Context, cred core.Credentials, path stri
 		return explain(issueAppPasswordsOff(false))
 	case e.Code == "rest_no_route":
 		return explain(issueRESTBlocked("", e))
+	case e.anonymous && cred.Plugin():
+		return explain(issueDisconnected())
 	case e.anonymous:
 		return c.signInError(ctx, cred, path, e)
 	case e.Code != "" && resp.status == 403:

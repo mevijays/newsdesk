@@ -6,6 +6,7 @@ import { useApp } from '../state/app'
 import { Avatar, Button } from '../ui'
 import { CompanionPanel } from '../companion/CompanionPanel'
 import { AbilityList } from './AbilityList'
+import { ConnectionTest } from './ConnectionTest'
 import { StepBody } from './FlowParts'
 import { ProfileFields, useProfileDraft } from './ProfileFields'
 
@@ -46,6 +47,12 @@ export function DoneStep({ profile, reconnected }: { profile: Profile; reconnect
         </div>
         <h2 className="mb-2 font-semibold">What you can do on this site</h2>
         <AbilityList user={profile.user} hasCompanion={profile.hasCompanion} />
+        {profile.connection === 'plugin' && (
+          <>
+            <h2 className="mt-5 mb-2 font-semibold">Connection</h2>
+            <ConnectionTest profileId={profile.id} auto />
+          </>
+        )}
         <h2 className="mt-5 mb-2 font-semibold">NewsDesk plugin on the site</h2>
         <CompanionPanel profile={profile} />
       </div>

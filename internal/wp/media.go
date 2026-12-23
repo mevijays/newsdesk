@@ -3,14 +3,17 @@ package wp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,6 +42,27 @@ func (w wireMedia) media() (core.RemoteMedia, error) {
 	return core.RemoteMedia{ID: w.ID, SourceURL: w.SourceURL, Slug: decodeSlug(w.Slug)}, nil
 }
 
+// uploadForm is the body of an upload to the REST API. size is -1 when the file's is unknown.
+// Multipart, because WordPress ignores the standard encoding for non-ASCII names
+// in a Content-Disposition request header.
+func uploadForm(name, mime string, texts map[string]string, fileSize int64, file io.Reader) (contentType string, body io.Reader, size int64) {
+	var head bytes.Buffer
+	form := multipart.NewWriter(&head)
+	for _, field := range slices.Sorted(maps.Keys(texts)) {
+		_ = form.WriteField(field, texts[field]) // a bytes.Buffer does not fail
+	}
+	_, _ = form.CreatePart(textproto.MIMEHeader{
+		"Content-Disposition": {`form-data; name="file"; filename="` + strings.ReplaceAll(name, `"`, "") + `"`},
+		"Content-Type":        {mime},
+	})
+	tail := "\r\n--" + form.Boundary() + "--\r\n"
+	size = -1
+	if fileSize > 0 {
+		size = int64(head.Len()) + fileSize + int64(len(tail))
+	}
+	return form.FormDataContentType(), io.MultiReader(&head, file, strings.NewReader(tail)), size
+}
+
 // UploadMedia streams the file. Texts travel in the same request, so an image never
 // exists without its alt text. The slug is the file name without its extension:
 // after a lost connection FindMediaBySlug can find it if the name is unique.
@@ -52,35 +76,39 @@ func (c *Client) UploadMedia(ctx context.Context, cred core.Credentials, m core.
 		return core.RemoteMedia{}, err
 	}
 	name := uploadName(m.FileName, m.MIME)
-	// Multipart, because WordPress ignores the standard encoding for non-ASCII
-	// names in a Content-Disposition request header.
-	var head bytes.Buffer
-	form := multipart.NewWriter(&head)
+	texts := map[string]string{}
 	for _, f := range [][2]string{{"slug", slugText(strings.TrimSuffix(name, path.Ext(name)))}, {"title", m.Title}, {"alt_text", m.AltText}, {"caption", m.Caption}} {
 		if f[1] != "" {
-			_ = form.WriteField(f[0], f[1]) // a bytes.Buffer does not fail
+			texts[f[0]] = f[1]
 		}
 	}
 	mime := m.MIME
 	if mime == "" {
 		mime = "application/octet-stream"
 	}
-	_, _ = form.CreatePart(textproto.MIMEHeader{
-		"Content-Disposition": {`form-data; name="file"; filename="` + strings.ReplaceAll(name, `"`, "") + `"`},
-		"Content-Type":        {strings.Map(dropControl, mime)},
-	})
-	tail := "\r\n--" + form.Boundary() + "--\r\n"
+	mime = strings.Map(dropControl, mime)
 	body := &uploadBody{file: m.Body, want: m.Size}
-	body.all = io.MultiReader(&head, readerFunc(body.readFile), strings.NewReader(tail))
-	size := int64(-1)
-	if m.Size > 0 {
-		size = int64(head.Len()) + m.Size + int64(len(tail))
-	}
-	resp, err := c.send(ctx, request{
-		method: http.MethodPost, url: u, cred: &cred, stream: body, size: size,
-		header:  http.Header{"Content-Type": {form.FormDataContentType()}, "Accept": {"application/json"}},
+	req := request{
+		method: http.MethodPost, url: u, cred: &cred,
 		timeout: 3*time.Minute + time.Duration(max(m.Size, 0)/(32<<10))*time.Second,
-	})
+	}
+	if cred.Plugin() {
+		if req.body, err = json.Marshal(texts); err != nil {
+			return core.RemoteMedia{}, err
+		}
+		body.all = readerFunc(body.readFile)
+		req.file = &gatewayFile{name: name, mime: mime, body: body, size: -1}
+		if m.Size > 0 {
+			req.file.size = m.Size
+		}
+	} else {
+		req.header = http.Header{"Accept": {"application/json"}}
+		var contentType string
+		contentType, body.all, req.size = uploadForm(name, mime, texts, m.Size, readerFunc(body.readFile))
+		req.header.Set("Content-Type", contentType)
+		req.stream = body
+	}
+	resp, err := c.send(ctx, req)
 	if fileErr := body.finish(); fileErr != nil {
 		return core.RemoteMedia{}, fileErr
 	}

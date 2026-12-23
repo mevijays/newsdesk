@@ -3,7 +3,7 @@
 Lead review for milestone 4, 2026-12-12. It covers what NewsDesk protects, how, and what is left.
 
 ## What needs protecting
-- **Site credentials:** application passwords for each profile, and the AI key.
+- **Site credentials:** the key or application password of each profile, and the AI key.
 - **Unpublished stories:** drafts, embargoed and scheduled stories, and review notes.
 - **The sites themselves:** NewsDesk can publish, so anyone who can drive it can publish.
 
@@ -23,12 +23,16 @@ Lead review for milestone 4, 2026-12-12. It covers what NewsDesk protects, how, 
 | Story HTML | Every preview, comparison and rendering goes through DOMPurify with forms, frames, styles, event handlers and data attributes removed. Embeds become plain links. Parsing happens in a `<template>`, where nothing runs. | web/src/editor/render.ts |
 | Credentials at rest | Application passwords and the AI key are encrypted with AES-GCM. The master key is in macOS Keychain or Windows Credential Manager. The database file is 0600 and the data folder 0700. | internal/secrets; internal/store |
 | Credentials in transit | Application passwords are sent only in the Authorization header, only to the profile's own origin. Signed requests never follow redirects to another origin, and HTTPS is never downgraded to HTTP. The AI key is sealed with its endpoint's origin, so changing the AI address cannot send the old key to a new host. Cross-host redirects are refused. | internal/wp/client.go; internal/ai/key.go |
+| Connection through the plugin | Pairing needs a code from wp-admin: 128 random bits, one use, 10 minutes, stored only as a hash. The computer makes an Ed25519 key and never sends it. Every request is signed over its exact text with a time (5 minutes) and a nonce that works once; uploads are bound by their hash. The site checks the account's role with every request and lets only a fixed list of actions through, also for administrators. The key goes only to the plugin's address, an application password never does, and HTTPS is required except on this computer. | internal/wp/gateway.go; companion/newsdesk-companion. `TestLiveGatewayAttacks` tries replay, changed text, foreign keys, old codes, forbidden actions, swapped files and a removed role against real WordPress |
+| Sites that claim to be another | A site's own statement of its address is not trusted for finding a profile: an existing profile is updated only from the server it belongs to, and the plugin's answer may name only the host that answered. Found in the review of 2026-12-23. | internal/api/connect.go `target`; internal/wp/gateway.go `ownHome` |
 | Logs | Logs record the route pattern, never the URL, so no tokens or queries. No password, key or story text is logged. | internal/api/api.go. Checked on 2026-12-15: a test copy took a wrong and a right password, saved a Hindi story and went offline. Its logs held neither the password nor any story text, and the database had no plain password. Browser test reports are scanned for test passwords on every run. |
 | Pictures | A pixel limit is checked before decoding. Uploads have a size cap. Files are stored under the profile's folder with names the app makes, never names from the user. | internal/media |
 | Companion plugin | Every route has a capability check: `edit_posts`, `edit_post` for that post, `list_users`, or `activate_plugins` for software versions. No raw SQL. Output is plain data. Nothing about the site's visitors leaves the site. WordPress Plugin Check reports no errors. | companion/newsdesk-companion |
 | Test builds | The browser-test binary (`-tags e2etest`) keeps its key in a file and has an offline switch. Release builds contain neither; checked by searching the release binary. | cmd/newsdesk/testseams*.go |
 
 ## Remaining risks
+- **A connection code can be given away.** Whoever gets one within 10 minutes can connect as that user. The page in wp-admin warns about it, and the user and admins see every connected computer there. Accepted.
+- **Changing the WordPress password does not disconnect computers**, as with application passwords. Disconnect them on the NewsDesk page.
 - **Cookies are shared between ports on 127.0.0.1.** Another program that the user visits on 127.0.0.1 could receive the session cookie. A program that can already run as the same user has full access anyway, so this matters only for software run by another account on the same computer. Accepted.
 - **Remote images in previews.** Story previews load images from the sites' own addresses, so the site sees the request. Accepted: the site is the user's own.
 - **Anyone at the unlocked computer can use NewsDesk.** It does not ask for a password once open. That is the same as a browser signed in to WordPress. Accepted for version 1; an app lock could come later.

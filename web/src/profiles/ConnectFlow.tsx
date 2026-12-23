@@ -9,13 +9,15 @@ import { useApp } from '../state/app'
 import { AddressStep, Checking, CheckResult } from './CheckSteps'
 import { DoneStep } from './DoneStep'
 import { Steps } from './FlowParts'
+import { looksLikeCode, PairStep } from './PairStep'
 import { NotConnected, WaitStep } from './WaitStep'
 
 type Step =
-  | { name: 'address'; error?: string }
+  | { name: 'address'; error?: string; problem?: Issue; busy?: boolean }
   | { name: 'checking' }
   | { name: 'result'; check: SiteCheck; problem?: Issue; busy?: boolean }
   | { name: 'waiting'; check: SiteCheck; conn: Connection; tabOpened: boolean }
+  | { name: 'code'; check: SiteCheck; tabOpened: boolean }
   | { name: 'not-connected'; check: SiteCheck; conn: Connection }
   | { name: 'done'; profile: Profile }
 
@@ -73,6 +75,31 @@ export function ConnectFlow({ reconnect }: { reconnect?: Profile }) {
     }
   }
 
+  /** The site has the NewsDesk plugin: its page gives a code to paste here. */
+  const getCode = (site: SiteCheck) => {
+    const tab = openApprovalTab()
+    tab.go(site.pairUrl)
+    setStep({ name: 'code', check: site, tabOpened: tab.opened })
+  }
+
+  const look = () => (reconnect ? { profileId: reconnect.id } : { color: nextColor(profiles.map((p) => p.color)) })
+
+  const paired = (conn: Connection) => {
+    if (!conn.profile) return
+    saveProfile(conn.profile)
+    setStep({ name: 'done', profile: conn.profile })
+  }
+
+  /** A code instead of an address: it says itself which site it is for. */
+  const pairNow = async (code: string) => {
+    setStep({ name: 'address', busy: true })
+    try {
+      paired(await api.pair({ code, ...look() }))
+    } catch (err) {
+      setStep({ name: 'address', problem: asIssue(err) })
+    }
+  }
+
   const settled = (site: SiteCheck, conn: Connection) => {
     if (conn.state === 'complete' && conn.profile) {
       saveProfile(conn.profile)
@@ -91,7 +118,10 @@ export function ConnectFlow({ reconnect }: { reconnect?: Profile }) {
             url={url}
             fixed={!!reconnect}
             error={step.error}
+            problem={step.problem}
+            busy={step.busy}
             onSubmit={(address) => {
+              if (looksLikeCode(address)) return void pairNow(address)
               setUrl(address)
               void check(address)
             }}
@@ -117,9 +147,20 @@ export function ConnectFlow({ reconnect }: { reconnect?: Profile }) {
             problem={step.problem}
             busy={step.busy}
             onConnect={() => connect(step.check)}
+            onGetCode={() => getCode(step.check)}
             onRetry={() => check(url)}
             onChangeAddress={changeAddress}
             onCancel={leave}
+          />
+        )
+      case 'code':
+        return (
+          <PairStep
+            check={step.check}
+            tabOpened={step.tabOpened}
+            extra={look()}
+            onDone={paired}
+            onCancel={() => setStep({ name: 'result', check: step.check })}
           />
         )
       case 'waiting':

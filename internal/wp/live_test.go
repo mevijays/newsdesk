@@ -42,6 +42,7 @@ type live struct {
 	client *Client
 	check  core.SiteCheck
 	secure bool
+	admin  core.Credentials // an application password, for cleaning up what the plugin does not allow
 }
 
 func (l live) cred(user string) core.Credentials {
@@ -80,7 +81,9 @@ func onLiveSites(t *testing.T, f func(t *testing.T, l live)) {
 				if err != nil || !check.OK {
 					t.Fatalf("check %s: %v %+v", u, err, check.Issues)
 				}
-				f(t, live{s, client, check, secure})
+				l := live{site: s, client: client, check: check, secure: secure}
+				l.admin = l.cred("admin")
+				f(t, l)
 			})
 		}
 	}
@@ -109,7 +112,7 @@ func (l live) create(t *testing.T, user string, w core.PostWrite) core.RemotePos
 // remove deletes a media item or tag, which have no trash.
 func (l live) remove(t *testing.T, path string, id int64) {
 	t.Cleanup(func() {
-		if _, err := l.client.call(context.Background(), l.cred("admin"), http.MethodDelete, fmt.Sprintf("%s/%d", path, id), url.Values{"force": {"true"}}, nil, nil); err != nil {
+		if _, err := l.client.call(context.Background(), l.admin, http.MethodDelete, fmt.Sprintf("%s/%d", path, id), url.Values{"force": {"true"}}, nil, nil); err != nil {
 			t.Errorf("clean up %s/%d: %v", path, id, err)
 		}
 	})
@@ -290,7 +293,7 @@ func TestLiveRevokeSelf(t *testing.T) {
 }
 
 func TestLivePosts(t *testing.T) {
-	onLiveSites(t, func(t *testing.T, l live) {
+	onBothWays(t, func(t *testing.T, l live) {
 		ctx, c, author := t.Context(), l.client, l.cred("author")
 		slug := "newsdesk-tmp-" + unique()
 		body := "<!-- wp:paragraph -->\n<p>Tom &amp; \"Jerry\" \\ 100% <strong>bold</strong> 😀</p>\n<!-- /wp:paragraph -->"
@@ -369,7 +372,7 @@ func TestLivePosts(t *testing.T) {
 }
 
 func TestLivePermissions(t *testing.T) {
-	onLiveSites(t, func(t *testing.T, l live) {
+	onBothWays(t, func(t *testing.T, l live) {
 		ctx, c, contributor := t.Context(), l.client, l.cred("contributor")
 		slug := "newsdesk-tmp-" + unique()
 		p := l.create(t, "contributor", core.PostWrite{Title: new("Contributor story"), Content: new("<p>x</p>"), Slug: &slug, Status: new(core.StatusDraft)})
@@ -417,7 +420,7 @@ type mediaTexts struct {
 }
 
 func TestLiveMedia(t *testing.T) {
-	onLiveSites(t, func(t *testing.T, l live) {
+	onBothWays(t, func(t *testing.T, l live) {
 		ctx, c, author, img := t.Context(), l.client, l.cred("author"), testPNG(t)
 		for _, stem := range []string{"Photo one-", "चुनाव की तस्वीर-", "Café \"ümlaut\", 東京-"} {
 			name := stem + unique()
@@ -459,7 +462,7 @@ func TestLiveMedia(t *testing.T) {
 }
 
 func TestLiveTerms(t *testing.T) {
-	onLiveSites(t, func(t *testing.T, l live) {
+	onBothWays(t, func(t *testing.T, l live) {
 		ctx, c, author := t.Context(), l.client, l.cred("author")
 		cats, err := c.ListTerms(ctx, author, "category")
 		for _, want := range []string{"Politics", "Sport", "Business"} {
@@ -506,7 +509,7 @@ func TestLiveTerms(t *testing.T) {
 }
 
 func TestLiveHindi(t *testing.T) {
-	onLiveSites(t, func(t *testing.T, l live) {
+	onBothWays(t, func(t *testing.T, l live) {
 		ctx, c, author, u := t.Context(), l.client, l.cred("author"), unique()
 		title := "प्रधानमंत्री ने ज़िले में की “बड़ी” घोषणा: ₹500 करोड़ ki yojana"
 		body := "<!-- wp:paragraph -->\n<p>नई दिल्ली। क्‍या यह सच है? Yeh khabar ज़रूरी है — १२३ ॐ।</p>\n<!-- /wp:paragraph -->"
@@ -553,7 +556,7 @@ func TestLiveHindi(t *testing.T) {
 }
 
 func TestLiveLibraryAndUsers(t *testing.T) {
-	onLiveSites(t, func(t *testing.T, l live) {
+	onBothWays(t, func(t *testing.T, l live) {
 		ctx, c := t.Context(), l.client
 		for _, user := range []string{"editor", "author", "contributor"} {
 			items, total, err := c.ListMedia(ctx, l.cred(user), "", 1, 40)

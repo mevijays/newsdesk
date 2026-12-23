@@ -48,12 +48,13 @@ npm run e2e:typecheck    # type check of the specs
 | 10-themes | Dark and light: every main screen, background and heading contrast, no page errors | 7.2 |
 | 11-ai | AI address and test connection, spelling suggestions (reject leaves the text, accept changes the found words only), rewrite shows a comparison and changes nothing until accepted | 7.2 + Ollama |
 | 12-checklist-templates | Checklist in the publish, schedule and submit dialogs and in the side panel (featured image, alt text, category, headline length, broken link via the site, Fix buttons); every template kind in English and Hindi; leftover instructions flagged, replaced, story published without `[[` | both / 7.2 |
+| 13-plugin | A local firewall in front of the site refuses `/wp-json/`, XML-RPC and the approval page: get a code from the real NewsDesk page in wp-admin, pair, connection test, send a Hindi story and sync without one refused request, be disconnected by the site, reconnect with a new code; code and key not in the log | 7.2 |
 
 Tests marked as known bugs (`knownBug`, shown as fixme) document bugs found by the suite; see the milestone 4 report.
 
 ## What it does not cover
 
-- The automatic connect flow on 7.2 (approve in WordPress and return to the app): it needs the WordPress login, which the suite does not use. Only the pasted-password path is driven.
+- The automatic connect flow on 7.2 (approve in WordPress and return to the app): only the pasted-password path is driven.
 - Real keyboards and input methods for Hindi (text is typed as Unicode), real clipboard paste from Word or Google Docs, drag and drop of files, galleries.
 - Safari, Firefox, Windows, screen readers. Edge on macOS only.
 - The true theme preview on the site, WordPress's own scheduler firing (the Docker sites do not run WP-Cron by themselves), missed-schedule handling, conflicts between site and local edits (covered by the sync engine's tests).

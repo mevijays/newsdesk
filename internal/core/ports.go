@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 )
 
@@ -147,26 +148,35 @@ type Store interface {
 }
 
 // Secrets stores encrypted values in the same database. Implemented by internal/secrets.
-// Names: "profile:<id>" for application passwords, "ai:key" for the AI key.
+// Names: "profile:<id>" for what a profile signs in with, "ai:key" for the AI key.
 type Secrets interface {
 	Set(ctx context.Context, name, value string) error
 	Get(ctx context.Context, name string) (string, error) // ErrNotFound when absent
 	Delete(ctx context.Context, name string) error
 }
 
-// ProfileSecret is the Secrets name of a profile's application password.
+// ProfileSecret is the Secrets name of a profile's application password, or of
+// its key when it is connected through the plugin.
 func ProfileSecret(profileID string) string { return "profile:" + profileID }
 
 // AISecret is the Secrets name of the AI endpoint key. It may be absent: local
 // endpoints often need none.
 const AISecret = "ai:key"
 
-// Credentials identify one account on one site.
+// Credentials identify one account on one site. AppPassword is an application
+// password, or a key of the NewsDesk plugin; only internal/wp needs to know which.
 type Credentials struct {
 	RestURL     string
 	Username    string
 	AppPassword string
 }
+
+// PluginSecretPrefix starts the stored key of a connection through the plugin.
+// Application passwords have only letters and digits.
+const PluginSecretPrefix = "newsdesk-device."
+
+// Plugin reports whether the credentials are for the NewsDesk plugin.
+func (c Credentials) Plugin() bool { return strings.HasPrefix(c.AppPassword, PluginSecretPrefix) }
 
 // RemotePost is a post as WordPress returns it with context=edit. Times are UTC.
 type RemotePost struct {
@@ -265,11 +275,21 @@ type WordPress interface {
 	// ApprovalBlocked reports whether the site refuses the approval link with a
 	// callback (link) but accepts it without one (plain). Network failures give false.
 	ApprovalBlocked(ctx context.Context, link, plain string) bool
+	// CodeSite returns the site address inside a connection code of the plugin.
+	CodeSite(code string) (site string, ok bool)
+	// Pair uses a connection code up and connects this computer through the plugin.
+	Pair(ctx context.Context, code, computer string) (SiteCheck, Credentials, error)
+	// SiteInfo reads the site's name and settings through the plugin.
+	SiteInfo(ctx context.Context, c Credentials) (SiteCheck, error)
+	// TestConnection sends the kinds of request NewsDesk needs through the plugin
+	// and reports which arrive. It changes nothing on the site.
+	TestConnection(ctx context.Context, c Credentials) ([]ConnectionCheck, error)
 	// Me verifies credentials and returns the account with its capabilities.
 	Me(ctx context.Context, c Credentials) (RemoteUser, error)
 	// SiteVersion returns the core version if the account may see it, else "".
 	SiteVersion(ctx context.Context, c Credentials) (string, error)
-	// RevokeSelf deletes the application password used for this request.
+	// RevokeSelf deletes the application password, or disconnects this computer
+	// from the plugin.
 	RevokeSelf(ctx context.Context, c Credentials) error
 
 	ListPosts(ctx context.Context, c Credentials, q RemoteQuery) (posts []RemotePost, total int, err error)

@@ -122,7 +122,17 @@ export function installMock() {
 
 /** Stands in for the approval page on the user's WordPress site. */
 export function MockSite() {
-  const manual = new URLSearchParams(location.search).get('mode') === 'manual'
+  const q = new URLSearchParams(location.search)
+  const manual = q.get('mode') === 'manual'
+  if (q.get('mode') === 'code')
+    return (
+      <main className="mx-auto max-w-lg space-y-4 p-10">
+        <h1 className="text-2xl font-bold">Pretend NewsDesk page in WordPress (mock)</h1>
+        <p>
+          Your connection code: <code className="block p-3 text-lg break-all">{`newsdesk1.${btoa(`https://${q.get('host')}/`).replace(/=+$/, '')}.mockmockmock`}</code>
+        </p>
+      </main>
+    )
   return (
     <main className="mx-auto max-w-lg space-y-4 p-10">
       <h1 className="text-2xl font-bold">Pretend WordPress site (mock)</h1>

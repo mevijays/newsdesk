@@ -610,6 +610,16 @@ func (f *fakeWP) Check(context.Context, string) (core.SiteCheck, error) {
 func (f *fakeWP) AuthorizeURL(core.SiteCheck, string, string, string) (string, error) {
 	return "", errUnused
 }
+func (f *fakeWP) CodeSite(string) (string, bool) { return "", false }
+func (f *fakeWP) Pair(context.Context, string, string) (core.SiteCheck, core.Credentials, error) {
+	return core.SiteCheck{}, core.Credentials{}, errUnused
+}
+func (f *fakeWP) SiteInfo(context.Context, core.Credentials) (core.SiteCheck, error) {
+	return core.SiteCheck{}, errUnused
+}
+func (f *fakeWP) TestConnection(context.Context, core.Credentials) ([]core.ConnectionCheck, error) {
+	return nil, errUnused
+}
 func (f *fakeWP) ApprovalBlocked(context.Context, string, string) bool          { return false }
 func (f *fakeWP) SiteVersion(context.Context, core.Credentials) (string, error) { return "", errUnused }
 func (f *fakeWP) RevokeSelf(context.Context, core.Credentials) error            { return errUnused }

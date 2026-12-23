@@ -29,7 +29,8 @@ type Profile struct {
 	WPVersion    string     `json:"wpVersion"` // "" when unknown
 	HasCompanion bool       `json:"hasCompanion"`
 	User         RemoteUser `json:"user"`
-	Status       string     `json:"status"` // connected | needs_reconnect
+	Status       string     `json:"status"`     // connected | needs_reconnect
+	Connection   string     `json:"connection"` // plugin | password; set by the API, not stored
 	CreatedAt    time.Time  `json:"createdAt"`
 	LastUsedAt   *time.Time `json:"lastUsedAt"`
 	LastSyncAt   *time.Time `json:"lastSyncAt"`
@@ -38,6 +39,9 @@ type Profile struct {
 const (
 	ProfileConnected      = "connected"
 	ProfileNeedsReconnect = "needs_reconnect"
+
+	ConnectionPlugin   = "plugin"
+	ConnectionPassword = "password"
 )
 
 // RemoteUser is the signed-in WordPress account. Decide what the UI offers from
@@ -75,6 +79,9 @@ const (
 	IssueOldWordPress       = "wordpress_too_old"
 	IssueDifferentUser      = "different_user"
 	IssueDifferentSite      = "different_site"
+	IssueBadCode            = "bad_code"   // a connection code that is wrong, used or too old
+	IssueClock              = "clock"      // this computer's clock and the site's differ too much
+	IssueOldPlugin          = "plugin_old" // the NewsDesk plugin on the site needs an update
 
 	IssueCannotPublish  = "no_publish_capability"
 	IssueConflict       = "conflict"        // changed here and on the site
@@ -97,7 +104,15 @@ type SiteCheck struct {
 	HasCompanion bool    `json:"hasCompanion"`
 	AuthorizeURL string  `json:"authorizeUrl"` // authorize-application.php, without query
 	AutoReturn   bool    `json:"autoReturn"`   // site will redirect to http://127.0.0.1
+	PairURL      string  `json:"pairUrl"`      // page in wp-admin that gives connection codes; "" without the plugin
 	Issues       []Issue `json:"issues"`
+}
+
+// ConnectionCheck is one part of the test of a connection through the plugin.
+type ConnectionCheck struct {
+	ID    string `json:"id"` // read | story | image
+	OK    bool   `json:"ok"`
+	Issue *Issue `json:"issue"`
 }
 
 // Post is a story held locally. WPID is 0 until it exists remotely.

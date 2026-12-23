@@ -272,6 +272,14 @@ export function manualSignIn(b: unknown) {
   return { username, appPassword }
 }
 
+/** POST /profiles/pair. */
+export function connectionCode(b: unknown) {
+  const m = body(b, { code: 'string', url: 'string', label: 'string', color: 'string', profileId: 'string' })
+  const code = (m.code ?? '').replace(/\s/g, '')
+  if (!code) throw invalid('Enter the connection code.')
+  return { ...m, code } as { code: string; url?: string; label?: string; color?: string; profileId?: string }
+}
+
 function privateHost(host: string) {
   const h = host.replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '')
   if (/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || h === '::1' || /^f[cd]/.test(h) && h.includes(':')) return true

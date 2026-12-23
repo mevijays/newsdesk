@@ -1,4 +1,4 @@
-import type { ApiErrorBody, Bootstrap, Connection, Issue, Profile, Settings, SiteCheck } from './types'
+import type { ApiErrorBody, Bootstrap, Connection, ConnectionCheck, Issue, Profile, Settings, SiteCheck } from './types'
 
 /** Added by the client when the local service does not answer at all. */
 export const APP_STOPPED = 'app_stopped'
@@ -74,6 +74,13 @@ export async function request<T>(method: string, path: string, body?: unknown, {
 
 export type SettingsPatch = Partial<Omit<Settings, 'aiKeySet' | 'activeProfileId'>>
 export type ProfilePatch = Partial<Pick<Profile, 'label' | 'color'>>
+export interface PairRequest {
+  code: string
+  url?: string
+  color?: string
+  profileId?: string
+}
+
 export interface ConnectRequest extends ProfilePatch {
   url: string
   profileId?: string
@@ -95,6 +102,10 @@ export const api = {
   refreshProfile: (id: string) => request<Profile>('POST', `${profilePath(id)}/refresh`),
 
   startConnection: (body: ConnectRequest) => request<Connection>('POST', '/api/profiles/connect', body),
+  /** Connects with a code from the NewsDesk plugin's page. */
+  pair: (body: PairRequest) => request<Connection>('POST', '/api/profiles/pair', body),
+  testConnection: (id: string, signal?: AbortSignal) =>
+    request<{ checks: ConnectionCheck[] }>('POST', `${profilePath(id)}/test`, undefined, { signal }).then((r) => r.checks),
   getConnection: (id: string) => request<Connection>('GET', connection(id)),
   cancelConnection: (id: string) => request<void>('DELETE', connection(id)),
   finishManually: (id: string, body: { username: string; appPassword: string }) =>

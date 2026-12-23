@@ -32,6 +32,8 @@ export interface Profile {
   hasCompanion: boolean
   user: RemoteUser
   status: 'connected' | 'needs_reconnect'
+  /** plugin: through the NewsDesk plugin; password: with an application password. */
+  connection: 'plugin' | 'password'
   createdAt: string
   lastUsedAt: string | null
   lastSyncAt: string | null
@@ -46,15 +48,25 @@ export interface SiteCheck {
   gmtOffset: number
   wpVersion: string
   hasCompanion: boolean
+  /** Empty when only the plugin can connect. */
   authorizeUrl: string
   autoReturn: boolean
+  /** The page in WordPress that gives connection codes. Empty without the NewsDesk plugin. */
+  pairUrl: string
   issues: Issue[]
+}
+
+/** One part of the test of a connection through the plugin. */
+export interface ConnectionCheck {
+  id: 'read' | 'story' | 'image'
+  ok: boolean
+  issue: Issue | null
 }
 
 export interface Connection {
   id: string
   state: 'pending' | 'complete' | 'rejected' | 'failed' | 'expired'
-  mode: 'auto' | 'manual'
+  mode: 'auto' | 'manual' | 'plugin'
   authorizeUrl: string
   /** The approval link without a return address, for pasting the password. */
   manualUrl: string

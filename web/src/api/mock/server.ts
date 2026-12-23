@@ -47,6 +47,8 @@ function check(raw: unknown): SiteCheck {
   const host = hostOf(R.siteAddress(raw))
   if (!host || /\s/.test(host)) throw new Refused(400, 'invalid', 'That does not look like a web address.')
   const { issues } = data
+  if (host.includes('nowayin')) return data.siteCheck(host, { issues: [issues.restBlocked] })
+  if (host.includes('pluginonly')) return data.siteCheck(host, { authorizeUrl: '', autoReturn: false })
   if (host.includes('blocked')) return data.siteCheck(host, { issues: [issues.appPasswordsOff] })
   if (host.includes('offline')) return data.siteCheck(host, { siteName: '', issues: [issues.unreachable] })
   if (host.includes('insecure')) return data.siteCheck(host, { issues: [issues.insecure, issues.oldWordPress] })
@@ -85,7 +87,7 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     let p = state.profiles.find((x) => x.id === c.profileId)
     // As the service: a reconnect takes what the site has now, the NewsDesk plugin included.
     const { hasCompanion } = c.check!
-    if (p) Object.assign(p, { user, status: 'connected', hasCompanion })
+    if (p) Object.assign(p, { user, status: 'connected', connection: 'password', hasCompanion })
     else {
       const siteName = c.check!.siteName
       p = data.profile(`p-${state.next++}`, c.host, { label: c.label || siteName, siteName, color: c.color || '', user, hasCompanion })
@@ -147,6 +149,43 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     return view(id)
   }
 
+  const pair = (raw: unknown) => {
+    const body = R.connectionCode(raw)
+    const [prefix, site = '', secret = ''] = body.code.split('.')
+    let host = ''
+    try {
+      host = hostOf(atob(site.replace(/-/g, '+').replace(/_/g, '/')))
+    } catch {
+      // not a code
+    }
+    if (prefix !== 'newsdesk1' || !host || !secret || secret.includes('used')) throw blocked(data.issues.badCode)
+    const wanted = body.profileId ? find(body.profileId).siteUrl : body.url
+    if (wanted && hostOf(wanted) !== host) throw blocked(data.issues.differentSite)
+    const id = `c-${state.next++}`
+    state.connections[id] = {
+      id, state: 'pending', mode: 'plugin', authorizeUrl: '', manualUrl: '', profileId: body.profileId, color: body.color, label: body.label,
+      check: data.siteCheck(host, { hasCompanion: true }), host, startedAt: Date.now(),
+    }
+    complete(id)
+    const p = state.connections[id]!.profile!
+    Object.assign(p, { connection: 'plugin', restUrl: `https://${host}/?newsdesk-gateway=/` })
+    return view(id)
+  }
+
+  /** A host with "nopictures" has a firewall that refuses uploads. */
+  const testConnection = (id: string) => {
+    const p = find(id)
+    if (p.connection !== 'plugin') throw new Refused(400, 'invalid', 'Only sites connected through the NewsDesk plugin can be tested.')
+    const bad = p.siteUrl.includes('nopictures')
+    return {
+      checks: [
+        { id: 'read', ok: true, issue: null },
+        { id: 'story', ok: true, issue: null },
+        { id: 'image', ok: !bad, issue: bad ? data.issues.pictureBlocked : null },
+      ],
+    }
+  }
+
   const refresh = (id: string) => {
     const p = find(id)
     if (p.siteUrl.includes('offline')) throw new Refused(503, 'offline', 'The site is not reachable.')
@@ -194,6 +233,8 @@ export function createMockFetch({ scenario = 'empty', latency = 250, approveAfte
     ['GET', /^profiles$/, () => ({ items: state.profiles })],
     ['POST', /^profiles\/check$/, (_, b) => check(b.url)],
     ['POST', /^profiles\/connect$/, (_, b) => connect(b)],
+    ['POST', /^profiles\/pair$/, (_, b) => pair(b)],
+    ['POST', /^profiles\/([^/]+)\/test$/, testConnection],
     ['GET', /^profiles\/connect\/([^/]+)$/, poll],
     ['DELETE', /^profiles\/connect\/([^/]+)$/, (id) => void delete state.connections[id]],
     ['POST', /^profiles\/connect\/([^/]+)\/manual$/, manual],

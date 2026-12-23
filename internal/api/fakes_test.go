@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -180,6 +181,44 @@ type fakeWP struct {
 	callback string // last one given to AuthorizeURL
 	blocked  bool   // ApprovalBlocked answers this
 	probed   []string
+	codes    map[string]pairing // by connection code
+	pairErr  error
+	computer string // last name given to Pair
+	info     core.SiteCheck
+}
+
+// pairing is what a connection code leads to.
+type pairing struct{ site, secret string }
+
+func (f *fakeWP) CodeSite(code string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.codes[code]
+	return p.site, ok
+}
+
+func (f *fakeWP) Pair(_ context.Context, code, computer string) (core.SiteCheck, core.Credentials, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.codes[code]
+	if f.pairErr != nil || !ok {
+		return core.SiteCheck{}, core.Credentials{}, cmp.Or(f.pairErr, error(&core.IssueError{Issue: core.Issue{Code: core.IssueBadCode, Title: "Bad code"}}))
+	}
+	delete(f.codes, code)
+	f.computer = computer
+	root := p.site + "/?newsdesk-gateway=/"
+	return core.SiteCheck{OK: true, SiteURL: p.site, RestURL: root, SiteName: "Daily", Timezone: "Asia/Kolkata", HasCompanion: true, Issues: []core.Issue{}},
+		core.Credentials{RestURL: root, AppPassword: p.secret}, nil
+}
+
+func (f *fakeWP) SiteInfo(context.Context, core.Credentials) (core.SiteCheck, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.info, nil
+}
+
+func (f *fakeWP) TestConnection(context.Context, core.Credentials) ([]core.ConnectionCheck, error) {
+	return []core.ConnectionCheck{{ID: "read", OK: true}}, nil
 }
 
 func (f *fakeWP) Check(context.Context, string) (core.SiteCheck, error) {
@@ -214,7 +253,7 @@ func (f *fakeWP) Me(_ context.Context, c core.Credentials) (core.RemoteUser, err
 	if hook != nil {
 		hook()
 	}
-	if err == nil && (!ok || !strings.EqualFold(u.Username, c.Username)) {
+	if err == nil && (!ok || (!c.Plugin() && !strings.EqualFold(u.Username, c.Username))) {
 		err = &core.IssueError{Issue: core.Issue{Code: core.IssueBadCredentials, Severity: "error", Title: "Wrong password", Detail: "WordPress refused it."}}
 	}
 	return u, err
@@ -287,7 +326,7 @@ func newEnvWith(t *testing.T, db core.Store) *env {
 	}
 	e.sync = &fakeSync{store: db, changed: map[string]int{}}
 	e.h = New(Deps{
-		Store: db, Secrets: secrets, WordPress: e.wp, Sync: e.sync, Media: e.media, Version: "1.2.3", Port: 47615, ControlSecret: testSecret,
+		Store: db, Secrets: secrets, WordPress: e.wp, Sync: e.sync, Media: e.media, Version: "1.2.3", Port: 47615, ControlSecret: testSecret, Computer: "Desk 1",
 		UI: fstest.MapFS{
 			"index.html":       {Data: []byte("<!doctype html>UI")},
 			"assets/app-1.js":  {Data: []byte("let a")},

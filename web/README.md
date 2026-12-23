@@ -55,6 +55,10 @@ When creating a profile, words in the site address choose what happens. Use any 
 | `warning` | Two warnings, connection allowed, writer account without image upload |
 | `manual` | Manual mode. Any username works except one containing `wrong`. The pretend site shows a password to paste |
 | `firewall` | The site's firewall refuses the link that returns to NewsDesk, so it falls back to manual mode with a note |
+| `plugin` | The site has the NewsDesk plugin: connect with a code from the pretend site. A code with `used` in its last part is refused |
+| `pluginonly` | As `plugin`, and the way without it is not possible |
+| `nopictures` | With `plugin`: connects, but the connection test fails for pictures |
+| `nowayin` | Blocking issue: the site blocks apps. NewsDesk suggests the plugin |
 | `rejected`, `expired`, `failed` | Auto mode that ends that way after about 4 seconds |
 | `waiting` | Auto mode that never finishes |
 | `writer`, `hindi` | Connects as a writer account; `hindi` uses Hindi names |

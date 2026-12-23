@@ -211,3 +211,73 @@ func issuePermission(path string, e *APIError) (core.Issue, bool) {
 	}
 	return i, true
 }
+
+// Issues of connections through the NewsDesk plugin.
+
+func issueDisconnected() core.Issue {
+	return errorIssue(core.IssueBadCredentials, "This computer is no longer connected to the site",
+		"The connection was removed on the NewsDesk page in WordPress, or the account was deleted.",
+		"Reconnect this profile with a new connection code.")
+}
+
+func issueAccountNotAllowed() core.Issue {
+	return errorIssue(core.IssueBadCredentials, "This account may not use NewsDesk on this site",
+		"The site admin chose which roles may connect, and this account's role is not one of them, or it may not write stories.",
+		"Ask your site admin to allow your role on the NewsDesk page in WordPress. Then reconnect.")
+}
+
+func issueBadCode() core.Issue {
+	return errorIssue(core.IssueBadCode, "This connection code does not work",
+		"A code works once and only for 10 minutes. This one is incomplete, was already used or is too old.",
+		"Create a new code on the NewsDesk page in WordPress, use its Copy button and paste it here.")
+}
+
+func issueAltered() core.Issue {
+	return errorIssue(core.IssueRESTBlocked, "Something changes NewsDesk's requests on their way to the site",
+		"What arrived at WordPress was not what NewsDesk sent. A firewall or a security plugin that rewrites requests does this.",
+		"Ask your site admin or hosting company to leave requests to "+gatewayWord+" unchanged.")
+}
+
+func issueClock() core.Issue {
+	return errorIssue(core.IssueClock, "The clocks of this computer and the site do not agree",
+		"NewsDesk signs its requests with the time, and the site did not accept it.",
+		"Check that this computer sets its date and time automatically, then try again. If they are right, tell your site admin.")
+}
+
+func issueOldPlugin() core.Issue {
+	return errorIssue(core.IssueOldPlugin, "The NewsDesk plugin on the site is too old for this",
+		"This version of NewsDesk needs something the plugin on the site does not offer.",
+		"Ask your site admin to update the NewsDesk Companion plugin. NewsDesk can give you the plugin file to pass on, under Profiles.")
+}
+
+// gatewayWord names the plugin's address in texts for admins.
+const gatewayWord = "addresses with ?newsdesk-gateway=1"
+
+func issueGatewayBlocked(product, address string) core.Issue {
+	i := errorIssue(core.IssueRESTBlocked, "A firewall is blocking NewsDesk",
+		"The NewsDesk plugin did not get the request. The web server or a firewall in front of WordPress refused it.",
+		"Ask your site admin or hosting company to allow POST requests to "+address+". It is the only address NewsDesk uses.")
+	if product != "" {
+		i.Detail = "The NewsDesk plugin did not get the request. " + product + ", which protects the site, refused it."
+		i.Fix = "Ask your site admin to allow POST requests to " + address + " in " + product + ", without a browser check or captcha. It is the only address NewsDesk uses."
+	}
+	return i
+}
+
+func issueGatewaySilent() core.Issue {
+	return errorIssue(core.IssueRESTBlocked, "The NewsDesk plugin does not answer",
+		"The site works, but the NewsDesk plugin did not get the request. It may be deactivated, or another plugin or a cache answered instead.",
+		"Ask your site admin to check that the NewsDesk Companion plugin is active and that "+gatewayWord+" are not cached.")
+}
+
+func issueTooManyComputers() core.Issue {
+	return errorIssue(core.IssueRejected, "This account has too many connected computers",
+		"The site allows 20 computers for each account.",
+		"Open the NewsDesk page in WordPress and disconnect computers you no longer use. Then create a new code.")
+}
+
+func issueGatewayFailed(message string) core.Issue {
+	return errorIssue(core.IssueRejected, "The NewsDesk plugin could not handle the request",
+		"The plugin on the site answered: "+message,
+		"Try again. If it continues, ask your site admin to update the NewsDesk Companion plugin, or to deactivate and activate it.")
+}

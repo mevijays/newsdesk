@@ -46,6 +46,8 @@ type Client struct {
 	userAgent string
 	retryWait time.Duration
 	clocks    sync.Map // origin -> time.Duration, see clock.go
+
+	gatewayClocks sync.Map // origin -> time.Duration, learned when the plugin refuses the time
 }
 
 // New returns a client.
@@ -137,7 +139,7 @@ func isLocalHost(host string) bool {
 }
 
 // endpoint joins a REST root, a path such as "wp/v2/posts" and a query, for both
-// ".../wp-json/" and "...?rest_route=/" roots.
+// ".../wp-json/", "...?rest_route=/" and "...?newsdesk-gateway=/" roots.
 func endpoint(root, path string, q url.Values) (string, error) {
 	u, err := url.Parse(root)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
@@ -154,15 +156,17 @@ func endpoint(root, path string, q url.Values) (string, error) {
 	return s + sep + q.Encode(), nil
 }
 
-// restRoot normalises a REST root so that it ends in "/" or "rest_route=/".
+// restRoot normalises a REST root so that it ends in "/", "rest_route=/" or "newsdesk-gateway=/".
 // Extra parameters, such as a language added by a translation plugin, are dropped.
 func restRoot(u *url.URL) string {
 	r := url.URL{Scheme: strings.ToLower(u.Scheme), Host: strings.ToLower(u.Host), Path: u.Path, RawPath: u.RawPath}
-	if u.Query().Has("rest_route") {
-		if r.Path == "" {
-			r.Path = "/"
+	for _, param := range []string{gatewayParam, "rest_route"} {
+		if u.Query().Has(param) {
+			if r.Path == "" {
+				r.Path = "/"
+			}
+			return r.String() + "?" + param + "=/"
 		}
-		return r.String() + "?rest_route=/"
 	}
 	return strings.TrimRight(r.String(), "/") + "/"
 }
@@ -186,6 +190,10 @@ type request struct {
 	timeout time.Duration
 	page    bool // only the first maxPage bytes matter
 	first   bool // answer with the first response, without following a redirect
+
+	// Only for the plugin's gateway.
+	op   string // an operation of the plugin, instead of the REST request in url
+	file *gatewayFile
 }
 
 // send performs the request. The error covers transport problems only.
@@ -214,6 +222,9 @@ func (c *Client) send(ctx context.Context, r request) (*response, error) {
 }
 
 func (c *Client) once(parent context.Context, r request) (*response, error) {
+	if r.cred != nil && r.cred.Plugin() {
+		return c.viaGateway(parent, r)
+	}
 	ctx, cancel := context.WithTimeout(parent, r.timeout)
 	defer cancel()
 	var body io.Reader
@@ -241,6 +252,9 @@ func (c *Client) once(parent context.Context, r request) (*response, error) {
 	if r.cred != nil {
 		if req.URL.Scheme != "https" && !isLocalHost(req.URL.Hostname()) {
 			return nil, &core.IssueError{Issue: issueInsecure(req.URL.Hostname())}
+		}
+		if isGateway(req.URL) {
+			return nil, errors.New("the plugin does not take application passwords")
 		}
 		client = c.signed
 		req.Header.Set("Authorization", "Basic "+basicToken(*r.cred))

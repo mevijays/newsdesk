@@ -57,6 +57,8 @@ type Deps struct {
 	Port          int    // the port of the 127.0.0.1 listener
 	ControlSecret string // authorises /control
 
+	Computer string // this computer's name, shown on the site for connections through the plugin
+
 	Quit            func()                   // called at most once; must not block
 	SetStartAtLogin func(enabled bool) error // optional
 	// SecretLost reports that a Secrets error means the value is gone for good, as
@@ -156,6 +158,7 @@ func (s *server) apiRoutes() map[string]apiRoute {
 		"GET /api/profiles":                      s.listProfiles,
 		"POST /api/profiles/check":               s.checkSite,
 		"POST /api/profiles/connect":             s.startConnection,
+		"POST /api/profiles/pair":                s.pairSite,
 		"GET /api/profiles/connect/{id}":         s.getConnection,
 		"DELETE /api/profiles/connect/{id}":      s.cancelConnection,
 		"POST /api/profiles/connect/{id}/manual": s.manualConnection,
@@ -164,6 +167,7 @@ func (s *server) apiRoutes() map[string]apiRoute {
 		"DELETE /api/profiles/{id}":              s.deleteProfile,
 		"POST /api/profiles/{id}/activate":       s.activateProfile,
 		"POST /api/profiles/{id}/refresh":        s.refreshProfile,
+		"POST /api/profiles/{id}/test":           s.testProfile,
 
 		"GET /api/profiles/{id}/posts":           s.listPosts,
 		"GET /api/profiles/{id}/posts/counts":    s.countPosts,

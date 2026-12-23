@@ -16,19 +16,9 @@ async function savePlugin() {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-/** Whether the site has the NewsDesk plugin, what it adds, and the file for the site admin. */
-export function CompanionPanel({ profile }: { profile: Pick<Profile, 'hasCompanion' | 'siteUrl'> }) {
+export function SavePluginButton() {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
-  if (profile.hasCompanion)
-    return (
-      <p className="flex gap-2 text-soft">
-        <Icon name="check" className="mt-1 text-ok" />
-        <span>
-          {siteAddress(profile.siteUrl)} has the NewsDesk Companion plugin: SEO fields, review notes and “someone is editing this” notices work.
-        </span>
-      </p>
-    )
   const save = async () => {
     setBusy(true)
     try {
@@ -39,18 +29,34 @@ export function CompanionPanel({ profile }: { profile: Pick<Profile, 'hasCompani
     setBusy(false)
   }
   return (
+    <Button size="sm" icon="download" busy={busy} onClick={save} className="mt-3">
+      Save the plugin file
+    </Button>
+  )
+}
+
+/** Whether the site has the NewsDesk plugin, what it adds, and the file for the site admin. */
+export function CompanionPanel({ profile }: { profile: Pick<Profile, 'hasCompanion' | 'siteUrl'> }) {
+  if (profile.hasCompanion)
+    return (
+      <p className="flex gap-2 text-soft">
+        <Icon name="check" className="mt-1 text-ok" />
+        <span>
+          {siteAddress(profile.siteUrl)} has the NewsDesk Companion plugin: SEO fields, review notes and “someone is editing this” notices work.
+        </span>
+      </p>
+    )
+  return (
     <div className="text-soft">
       <p>
-        The free NewsDesk Companion plugin adds SEO fields, review notes, “someone is editing this” notices, site updates and a News Writer role that
+        The free NewsDesk Companion plugin gives NewsDesk a safer way to connect, which also works where a site blocks apps. It adds SEO fields, review notes, “someone is editing this” notices, site updates and a News Writer role that
         can upload images. Everything else works without it.
       </p>
       <p className="mt-2">
         Give the plugin file to your site admin to install under Plugins, Add New, Upload Plugin. Afterwards choose Refresh details in this site’s
         settings.
       </p>
-      <Button size="sm" icon="download" busy={busy} onClick={save} className="mt-3">
-        Save the plugin file
-      </Button>
+      <SavePluginButton />
     </div>
   )
 }

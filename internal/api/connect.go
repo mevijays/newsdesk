@@ -91,10 +91,12 @@ func (s *server) startConnection(w http.ResponseWriter, r *http.Request) error {
 		return refused(core.Issue{Code: core.IssueNotWordPress, Severity: "error", Title: "This site cannot be connected",
 			Detail: "NewsDesk could not find a usable WordPress site at this address."})
 	}
-	// Local stories belong to one site; sending them to another would be a serious mistake.
 	if in.ProfileID != "" && !movedWithin(old.SiteURL, check.SiteURL) {
-		return refused(core.Issue{Code: core.IssueDifferentSite, Severity: "error", Title: "This is a different site",
-			Detail: "This profile belongs to " + old.SiteURL + ", not " + check.SiteURL + ".", Fix: "Add the other site as a new profile."})
+		return otherSite(old.SiteURL, check.SiteURL)
+	}
+	if check.AuthorizeURL == "" {
+		return refused(core.Issue{Code: core.IssueAppPasswordsOff, Severity: "error", Title: "This site connects with a connection code",
+			Detail: "WordPress on this site does not offer application passwords to NewsDesk.", Fix: "Create a connection code on the NewsDesk page in WordPress and paste it here."})
 	}
 
 	now := s.Now()
@@ -140,6 +142,13 @@ func (s *server) startConnection(w http.ResponseWriter, r *http.Request) error {
 	view := c.view
 	s.mu.Unlock()
 	return writeJSON(w, http.StatusOK, view)
+}
+
+// otherSite refuses to connect a profile to another site: its local stories belong
+// to one site, and sending them to another would be a serious mistake.
+func otherSite(want, got string) error {
+	return refused(core.Issue{Code: core.IssueDifferentSite, Severity: "error", Title: "This is a different site",
+		Detail: "This profile belongs to " + want + ", not " + got + ".", Fix: "Add the other site as a new profile."})
 }
 
 // movedWithin accepts the same site with or without www.
@@ -453,7 +462,8 @@ func (s *server) target(ctx context.Context, c *connection, user core.RemoteUser
 		return p, false, err
 	}
 	for _, p := range ps {
-		if siteKey(p.SiteURL) == siteKey(c.check.SiteURL) && strings.EqualFold(p.User.Username, user.Username) {
+		// The server too: a site may claim any home address, and must not take over the profile of another.
+		if siteKey(p.SiteURL) == siteKey(c.check.SiteURL) && sameServer(p.RestURL, c.check.RestURL) && strings.EqualFold(p.User.Username, user.Username) {
 			return p, true, nil
 		}
 	}

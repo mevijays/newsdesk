@@ -70,39 +70,62 @@ You can have several profiles, for example one per newspaper.
 - A role on the site that can write: Contributor, Author, Editor or Administrator.
 
 NewsDesk never asks for your normal WordPress password.
-It uses an **application password**: a special password that WordPress makes only for NewsDesk.
-You or your admin can remove it at any time in WordPress, under **Users > Profile > Application Passwords**.
 
-### Step by step
+There are two ways to connect. NewsDesk sees which ones the site offers:
 
-1. Choose **Create profile**, type the site address and continue.
+- **With the NewsDesk plugin (recommended).** Your site gives you a connection code. This also works on sites that block other apps.
+- **Without the plugin.** WordPress makes an **application password**, a special password only for NewsDesk.
+
+### With the NewsDesk plugin
+
+1. Choose **Create profile**, type the site address and choose **Check site**.
+2. Choose **Get a connection code**. The NewsDesk page of your site opens in a new browser tab. Sign in as usual.
+3. Choose **Create a connection code**, then **Copy**.
+4. Go back to NewsDesk, paste the code and choose **Finish connecting**.
+5. NewsDesk tests the connection. If a firewall blocks part of it, NewsDesk says which part and what your admin can do.
+6. Give the profile a name and a colour. You are ready.
+
+If you already have a code, you can paste it in place of the site address.
+
+A code works once, for 10 minutes. Do not send it to anyone: whoever has it can connect as you.
+
+To disconnect a computer, for example a lost one, open **NewsDesk** in the WordPress menu and choose **Disconnect** next to it.
+Admins see every connected computer there and choose which roles may connect.
+
+### Without the plugin
+
+1. Choose **Create profile**, type the site address and choose **Check site**.
 2. NewsDesk checks the site. If something is wrong, it says what, and what to ask your admin.
-3. Choose **Connect**. A new browser tab opens on your site.
+3. Choose **Connect**, or **Connect without the plugin**. A new browser tab opens on your site.
 4. In the new tab, sign in to your site as usual.
 5. Choose **Yes, I approve of this connection**.
 6. Go back to NewsDesk. It continues by itself.
    If your site shows a password instead, copy it, come back and paste it.
    If your site shows an error such as **403 Forbidden**, open **Did your site show an error or a password instead?** in NewsDesk and use the approval page without the return.
-
-Some sites have security settings that block the approval page when it is set to return to NewsDesk. NewsDesk notices this before it opens the tab and asks you to paste the password instead; it says so on the screen.
 7. Give the profile a name and a colour. You are ready.
 
-> Screenshot: the "Approve NewsDesk on your site" step
+Some sites have security settings that block the approval page when it is set to return to NewsDesk. NewsDesk notices this before it opens the tab and asks you to paste the password instead; it says so on the screen.
+
+You or your admin can remove the password at any time in WordPress, under **Users > Profile > Application Passwords**.
+
+To change an existing profile to the plugin, install the plugin, then choose **Settings > Reconnect**. Your stories stay, and the old password is removed from the site.
+
+> Screenshot: the "Paste the connection code from your site" step
 
 ### What to ask your site admin
 
 Send your admin this list if the connection does not work:
 
 - The site must use **https**.
-- **Application passwords** must be allowed. Some security plugins switch them off.
-- The **REST API** (addresses that start with `/wp-json/`) must not be blocked by a firewall or a security plugin.
-- WordPress must be version **5.6 or later**.
+- Install the **NewsDesk plugin** (see below). It needs WordPress **6.0 or later**. If a firewall in front of the site still blocks NewsDesk, allow `/?newsdesk-gateway=1`, the only address it uses then.
+- Without the plugin, WordPress must be version **5.6 or later**, **application passwords** must be allowed, and the **REST API** (addresses that start with `/wp-json/`) must not be blocked by a firewall or a security plugin.
 - To upload images, your account needs the **Author** role or higher.
 
 ### The NewsDesk plugin
 
-The NewsDesk Companion plugin is optional. It adds:
+The NewsDesk Companion plugin is the recommended way to connect a site. Without it most of NewsDesk still works. It adds:
 
+- a connection that also works on sites that block other apps,
 - SEO title and description fields (with Yoast SEO, Rank Math and similar plugins),
 - notes between writers and editors during review,
 - the notice "someone is editing this",
@@ -113,7 +136,7 @@ You see whether the site has the plugin on the **Dashboard** and in **Settings**
 
 To install it, an administrator of the site:
 
-1. downloads the plugin file from NewsDesk, under **Site health**,
+1. gets the plugin file from NewsDesk (**Save the plugin file**, in the profile's settings or where NewsDesk says that a site cannot be connected),
 2. in WordPress, goes to **Plugins > Add New > Upload Plugin**,
 3. uploads the file and chooses **Activate**.
 
@@ -327,9 +350,12 @@ NewsDesk explains each problem in the app, with what to do. The most common mess
 | This does not look like a WordPress site | The address works, but WordPress is not there. | Check the address. If WordPress is in a folder, include it, for example `example.com/news`. |
 | The site is not secure (no HTTPS) | The site uses plain http. Your password could be read on the way. | Ask your admin to set up https. |
 | The site's security certificate is not valid | Nobody can be sure it is the real site. | Check the address, and the date and time of your computer. Then ask your admin. |
-| The site blocks the connection NewsDesk needs | A security plugin or firewall blocks the REST API. | Ask your admin to allow addresses that start with `/wp-json/`. |
+| The site blocks the connection NewsDesk needs | A security plugin or firewall blocks the REST API. | Ask your admin to install the NewsDesk plugin, or to allow addresses that start with `/wp-json/`. |
+| A firewall is blocking NewsDesk | The site has the plugin, but a firewall in front of it refuses the request. | Ask your admin to allow the address shown in the message. It ends with `?newsdesk-gateway=1`. |
+| This connection code does not work | The code was used, is older than 10 minutes, or is not complete. | Create a new code on the NewsDesk page in WordPress and use its **Copy** button. |
+| This computer is no longer connected to the site | Someone disconnected it on the NewsDesk page in WordPress. | Open the profile settings and choose **Reconnect**. |
 | The approval page shows **403 Forbidden** | The site's firewall blocks links that contain a local address, such as NewsDesk's return address `127.0.0.1`. | Use the approval page without the return and paste the password. Your admin can also allow `/wp-admin/authorize-application.php`. |
-| Application passwords are switched off | The site or a security plugin does not allow them. | Ask your admin to allow application passwords. |
+| Application passwords are switched off | The site or a security plugin does not allow them. | Ask your admin to install the NewsDesk plugin, or to allow application passwords. |
 | WordPress did not accept the sign-in | The application password is wrong or was removed. | Connect again (Settings > Reconnect). |
 | Connect to this site again | NewsDesk cannot sign in with the password it has. | Open the profile settings and choose **Reconnect**. |
 | The web server removes the sign-in details | The password is right, but the server drops it. | Ask your admin or hosting company to pass the "Authorization" header to WordPress. |

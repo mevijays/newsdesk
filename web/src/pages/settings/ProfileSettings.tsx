@@ -4,6 +4,7 @@ import { api, errorText } from '../../api/client'
 import { CompanionPanel } from '../../companion/CompanionPanel'
 import { siteAddress } from '../../lib/text'
 import { AbilityList } from '../../profiles/AbilityList'
+import { ConnectionTest } from '../../profiles/ConnectionTest'
 import { ProfileFields, useProfileDraft } from '../../profiles/ProfileFields'
 import { useApp } from '../../state/app'
 import { useProfile } from '../../state/profile'
@@ -80,6 +81,19 @@ function Account() {
         Signed in to <strong>{site}</strong> as <strong>{profile.user.username}</strong>.
       </p>
       <AbilityList user={profile.user} />
+      <div className="mt-5">
+        {profile.connection === 'plugin' ? (
+          <>
+            <p className="mb-3">Connected through the NewsDesk plugin on the site.</p>
+            <ConnectionTest key={profile.id} profileId={profile.id} />
+          </>
+        ) : (
+          <p>
+            Connected with a password that WordPress made for NewsDesk.
+            {profile.hasCompanion && ' The site has the NewsDesk plugin: reconnect to use its safer connection.'}
+          </p>
+        )}
+      </div>
       <div className="mt-5 flex flex-wrap gap-3">
         <Button icon="refresh" busy={busy} onClick={refresh}>
           Refresh details

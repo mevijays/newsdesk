@@ -53,6 +53,34 @@ export const issues = {
     'You can still write stories and submit them for review.',
     'Ask your site administrator if you need to add images.',
   ),
+  restBlocked: issue(
+    'rest_blocked',
+    'error',
+    'The site blocks apps like NewsDesk',
+    'A firewall or security plugin does not let apps talk to WordPress on this site.',
+    'Ask your site administrator to allow the WordPress REST API for signed-in users.',
+  ),
+  badCode: issue(
+    'bad_code',
+    'error',
+    'This connection code does not work',
+    'A code works once and only for 10 minutes. This one is incomplete, was already used or is too old.',
+    'Create a new code on the NewsDesk page in WordPress, use its Copy button and paste it here.',
+  ),
+  differentSite: issue(
+    'different_site',
+    'error',
+    'This code is for a different site',
+    'The code belongs to another site.',
+    'Create the code on the site you want to connect.',
+  ),
+  pictureBlocked: issue(
+    'rest_blocked',
+    'error',
+    'A firewall is blocking NewsDesk',
+    'The NewsDesk plugin did not get the request. The web server or a firewall in front of WordPress refused it.',
+    'Ask your site admin or hosting company to allow POST requests to the address of the NewsDesk plugin.',
+  ),
   headerStripped: issue(
     'auth_header_stripped',
     'error',
@@ -87,9 +115,11 @@ export const siteCheck = (host: string, over: Partial<SiteCheck> = {}): SiteChec
   gmtOffset: 5.5,
   wpVersion: '',
   // The sites of the "several" scenario that have the NewsDesk plugin (see review.ts), and any address with "companion".
-  hasCompanion: /companion|harbourpost|samachar/.test(host),
+  hasCompanion: /companion|plugin|harbourpost|samachar/.test(host),
   authorizeUrl: `https://${host}/wp-admin/authorize-application.php`,
   autoReturn: true,
+  // An older version of the plugin ("companion") cannot give connection codes.
+  pairUrl: host.includes('plugin') ? `${location.origin}/mock-site?mode=code&host=${host}` : '',
   issues: [],
   ...over,
 })
@@ -109,6 +139,7 @@ export const profile = (id: string, host: string, over: Partial<Profile> = {}): 
   hasCompanion: false,
   user: user('Asha Menon', 'asha', editorCaps),
   status: 'connected',
+  connection: 'password',
   createdAt: ago(2000),
   lastUsedAt: null,
   lastSyncAt: null,

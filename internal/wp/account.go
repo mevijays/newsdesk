@@ -89,7 +89,13 @@ func (c *Client) Me(ctx context.Context, cred core.Credentials) (core.RemoteUser
 		Roles        json.RawMessage `json:"roles"`
 		Capabilities json.RawMessage `json:"capabilities"`
 	}
-	if _, err := c.call(ctx, cred, http.MethodGet, mePath, url.Values{"context": {"edit"}}, nil, &w); err != nil {
+	var err error
+	if cred.Plugin() {
+		err = c.op(ctx, cred, "me", &w)
+	} else {
+		_, err = c.call(ctx, cred, http.MethodGet, mePath, url.Values{"context": {"edit"}}, nil, &w)
+	}
+	if err != nil {
 		return core.RemoteUser{}, err
 	}
 	if w.ID == 0 {
@@ -229,8 +235,21 @@ func (c *Client) SiteVersion(ctx context.Context, cred core.Credentials) (string
 	return "", nil
 }
 
-// RevokeSelf deletes the application password it signs in with.
+// RevokeSelf deletes the application password it signs in with, or disconnects
+// this computer from the plugin.
 func (c *Client) RevokeSelf(ctx context.Context, cred core.Credentials) error {
+	if cred.Plugin() {
+		var out struct {
+			Disconnected bool `json:"disconnected"`
+		}
+		if err := c.op(ctx, cred, "disconnect", &out); err != nil {
+			return err
+		}
+		if !out.Disconnected {
+			return errors.New("the site did not disconnect this computer")
+		}
+		return nil
+	}
 	const path = mePath + "/application-passwords/"
 	var self struct {
 		UUID string `json:"uuid"`

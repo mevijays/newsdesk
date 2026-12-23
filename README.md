@@ -8,7 +8,7 @@ Double-click it and it opens in your web browser. Everything is kept on your com
 
 ## What it does
 
-- **Several sites.** Connect one or more WordPress sites with an Application Password made for NewsDesk. Your normal WordPress password is never stored.
+- **Several sites.** Connect one or more WordPress sites with a code from the NewsDesk plugin, or with an Application Password made for NewsDesk. Your normal WordPress password is never stored.
 - **Writing.** An editor with headings, lists, quotes, tables, pictures with captions and alt text, links and embeds. It works in English, Hindi and Hinglish, and saves as you type.
 - **Offline first.** Write, edit and queue stories without a connection; they are sent when the site can be reached again.
 - **Publishing.** Preview a story, then save it as a draft, publish it now or schedule it.
@@ -26,20 +26,20 @@ Double-click it and it opens in your web browser. Everything is kept on your com
 | Mac, macOS 13 or later (Apple silicon or Intel) | `NewsDesk-<version>-mac.dmg` |
 | Windows 10 or 11 | `NewsDesk-<version>-windows-setup.exe` |
 | Windows, without installing | `NewsDesk-<version>-windows-x64-portable.exe` (`arm64` for ARM PCs) |
-| WordPress plugin (optional) | `newsdesk-companion-<version>.zip` |
+| WordPress plugin (recommended) | `newsdesk-companion-<version>.zip` |
 
 Builds are not signed yet, so macOS and Windows ask once before the first start. [docs/INSTALL.md](docs/INSTALL.md) explains what to click.
 
 ### The WordPress side
 
-NewsDesk works with a standard WordPress site through its REST API: you need WordPress 6.0 or later with Application Passwords switched on, which they are by default on sites served over HTTPS.
+NewsDesk needs WordPress 6.0 or later, served over HTTPS. The recommended way to connect is the NewsDesk Companion plugin: it has one address of its own, so it also works on sites that block the REST API or Application Passwords ([how it works](docs/PLUGIN_CONNECTION.md)). Without the plugin, NewsDesk connects through the REST API with an Application Password, if the site allows both.
 
-The optional **NewsDesk Companion** plugin (in [companion/](companion/)) adds what WordPress does not offer on its own: a News Writer role (like Contributor, but may upload pictures), signed-in users, version and update information, editing locks, review notes and SEO fields. Install it from **Plugins > Add New > Upload Plugin**.
+The **NewsDesk Companion** plugin (in [companion/](companion/)) also adds what WordPress does not offer on its own: a News Writer role (like Contributor, but may upload pictures), signed-in users, version and update information, editing locks, review notes and SEO fields. Install it from **Plugins > Add New > Upload Plugin**.
 
 ## Where data is kept
 
 - Stories, profiles and settings are in a SQLite database in a hidden `.newsdesk` folder in your home folder, created on first start.
-- Application Passwords and AI keys are encrypted. The key for that is kept in the macOS Keychain or the Windows Credential Manager.
+- Connection keys, Application Passwords and AI keys are encrypted. The key for that is kept in the macOS Keychain or the Windows Credential Manager.
 - The app listens only on `127.0.0.1` and needs a one-time sign-in token from the launcher, so other programs and other computers cannot use it.
 
 More detail: [docs/SECURITY.md](docs/SECURITY.md).

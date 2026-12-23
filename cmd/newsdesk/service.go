@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -101,7 +102,8 @@ func serve(dir string) (err error) {
 			Store: b.store, Secrets: b.secrets, WordPress: b.wordpress, Sync: b.sync, Media: b.media,
 			AI: b.ai, Reviews: b.reviews, Health: b.health, Companion: b.companion, Links: b.links, Updates: b.updates, SecretLost: b.secretLost, UI: web.Files(),
 			Version: core.Version, Port: info.Port, ControlSecret: info.Secret,
-			Quit: stop, SetStartAtLogin: setStartAtLogin, Log: log,
+			Computer: computerName(),
+			Quit:     stop, SetStartAtLogin: setStartAtLogin, Log: log,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       time.Minute,
@@ -181,4 +183,14 @@ func waitFor(wg *sync.WaitGroup, limit time.Duration, log *slog.Logger) {
 	case <-time.After(limit):
 		log.Error("background work did not stop in time; closing the database anyway")
 	}
+}
+
+// computerName tells the user's computers apart on the site's NewsDesk page.
+func computerName() string {
+	name, err := os.Hostname()
+	name = strings.TrimSuffix(name, ".local")
+	if err != nil || name == "" {
+		return "Computer"
+	}
+	return name
 }

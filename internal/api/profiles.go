@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"newsdesk/internal/core"
+	"newsdesk/internal/wp"
 )
 
 const (
@@ -30,8 +31,13 @@ func (s *server) profiles(ctx context.Context) ([]core.Profile, error) {
 	return out, nil
 }
 
-// normal replaces nil collections, which the UI does not expect as null.
+// normal fills in what is not stored, and replaces nil collections, which the UI
+// does not expect as null.
 func normal(p core.Profile) core.Profile {
+	p.Connection = core.ConnectionPassword
+	if wp.IsPluginRoot(p.RestURL) {
+		p.Connection = core.ConnectionPlugin
+	}
 	if p.User.Roles == nil {
 		p.User.Roles = []string{}
 	}
@@ -160,7 +166,7 @@ func (s *server) revoke(ctx context.Context, c core.Credentials) bool {
 	defer cancel()
 	err := s.WordPress.RevokeSelf(ctx, c)
 	if err != nil {
-		s.Log.Warn("application password not revoked", "err", err)
+		s.Log.Warn("connection not removed from the site", "err", err)
 	}
 	return err == nil
 }
@@ -207,6 +213,9 @@ func (s *server) refreshProfile(w http.ResponseWriter, r *http.Request) error {
 		return &apiError{http.StatusInternalServerError, "internal", "NewsDesk could not read the saved password. Unlock the keychain of this computer and try again.", nil}
 	}
 
+	if credentials(p, password).Plugin() {
+		return s.refreshPlugin(ctx, w, r, p, password)
+	}
 	check, checkErr := s.check(ctx, p.SiteURL)
 	if errors.Is(checkErr, core.ErrOffline) {
 		return checkErr
@@ -310,6 +319,19 @@ func siteKey(raw string) string {
 		key += ":" + port
 	}
 	return key + strings.TrimRight(u.Path, "/")
+}
+
+// sameServer compares hosts and ports, with or without www. The path is ignored:
+// the REST API and the plugin have different ones.
+func sameServer(a, b string) bool {
+	host := func(raw string) string {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return ""
+		}
+		return strings.TrimPrefix(siteKey(u.Scheme+"://"+u.Host), "www.")
+	}
+	return host(a) != "" && host(a) == host(b)
 }
 
 func sameOrigin(a, b string) bool {

@@ -141,15 +141,29 @@ func (c *Client) Check(parent context.Context, rawURL string) (core.SiteCheck, e
 		i := issueOf(err)
 		issue = &i
 	}
+	hasError := func(i core.Issue) bool { return i.Severity == "error" }
 	if issue != nil {
 		out.Issues = append(out.Issues, *issue)
-		return out, nil
+		if reached := issue.Code != core.IssueUnreachable && issue.Code != core.IssueInsecure && issue.Code != core.IssueTLS; reached {
+			site, _ := url.Parse(out.SiteURL)
+			var bases []string
+			for _, p := range sitePaths(site.Path) {
+				base := *site
+				base.Path = p
+				bases = append(bases, base.String())
+			}
+			c.addGateway(ctx, &out, bases)
+		}
+	} else {
+		c.fill(ctx, &out, s)
+		if out.HasCompanion || slices.ContainsFunc(out.Issues, hasError) {
+			c.addGateway(ctx, &out, []string{out.SiteURL})
+		}
 	}
-	c.fill(ctx, &out, s)
 	if parent.Err() != nil {
 		return out, parent.Err()
 	}
-	out.OK = !slices.ContainsFunc(out.Issues, func(i core.Issue) bool { return i.Severity == "error" })
+	out.OK = !slices.ContainsFunc(out.Issues, hasError)
 	return out, nil
 }
 
@@ -194,18 +208,23 @@ func (ev *evidence) note(resp *response) {
 	ev.answered = true
 }
 
+// sitePaths are the places to look for WordPress: the typed page, its first folder
+// and the root. That is enough for story links and for WordPress in a folder.
+func sitePaths(typed string) []string {
+	paths := []string{typed}
+	if seg := strings.Split(typed, "/"); len(seg) > 2 {
+		paths = append(paths, "/"+seg[1])
+	}
+	if typed != "" {
+		paths = append(paths, "")
+	}
+	return paths
+}
+
 // discover finds the REST root for an address. A nil site comes with an issue, or
 // with an error when the host could not be reached at all.
 func (c *Client) discover(ctx context.Context, u *url.URL) (*site, *core.Issue, error) {
-	// The typed page, its first folder and the root: enough for story links and
-	// for WordPress in a folder.
-	paths := []string{u.Path}
-	if seg := strings.Split(u.Path, "/"); len(seg) > 2 {
-		paths = append(paths, "/"+seg[1])
-	}
-	if u.Path != "" {
-		paths = append(paths, "")
-	}
+	paths := sitePaths(u.Path)
 	var ev evidence
 	tried := map[string]bool{}
 	try := func(root, base string) *site {

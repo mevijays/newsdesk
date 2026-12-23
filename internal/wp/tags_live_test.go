@@ -10,7 +10,7 @@ import (
 // TopTags and TagsByID read only what they are asked for, and agree with the
 // full list. Read only: nothing is created on the sites.
 func TestLiveTopTagsAndTagsByID(t *testing.T) {
-	onLiveSites(t, func(t *testing.T, l live) {
+	onBothWays(t, func(t *testing.T, l live) {
 		cred := l.cred("editor")
 		all, err := l.client.ListTerms(t.Context(), cred, "post_tag")
 		if err != nil || len(all) < 3 {

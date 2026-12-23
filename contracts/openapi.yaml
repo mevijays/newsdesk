@@ -109,6 +109,25 @@ paths:
       responses:
         "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Connection" } } } }
         "422": { description: Credentials refused; the connection stays pending, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/profiles/pair:
+    post:
+      summary: Connect through the NewsDesk plugin with a code from its page in WordPress. Also used to reconnect.
+      description: "The page is SiteCheck.pairUrl. A code works once, for 10 minutes. See docs/PLUGIN_CONNECTION.md."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, description: "newsdesk1.…; spaces and line breaks are ignored" }
+                url: { type: string, description: The site the user meant. A code of another site is refused without using it up. }
+                label: { type: string, description: Defaults to the site name }
+                color: { type: string }
+                profileId: { type: string, description: Set to reconnect this profile }
+      responses:
+        "200": { description: The connection is complete, content: { application/json: { schema: { $ref: "#/components/schemas/Connection" } } } }
+        "422": { description: "Codes `bad_code`, `different_site`, `different_user`, `rest_blocked` and others", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /api/profiles/{id}:
     patch:
       requestBody:
@@ -135,6 +154,15 @@ paths:
       responses:
         "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Profile" } } } }
         "503": { description: Code `offline`; the stored profile is unchanged, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/profiles/{id}/test:
+    post:
+      summary: Test a connection through the plugin
+      description: "Sends the kinds of request NewsDesk needs and reports which arrive. Changes nothing on the site. 400 `invalid` for a profile with an application password."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: object, properties: { checks: { type: array, items: { $ref: "#/components/schemas/ConnectionCheck" } } } }
   # Writing. {id} under /api/profiles is the profile; everything listed belongs to it.
   /api/profiles/{id}/posts:
     get:
@@ -443,7 +471,7 @@ components:
       properties:
         id: { type: string, description: Not the callback state }
         state: { type: string, enum: [pending, complete, rejected, failed, expired] }
-        mode: { type: string, enum: [auto, manual], description: "auto: WordPress returns the password by redirect. Manual paste works in both modes." }
+        mode: { type: string, enum: [auto, manual, plugin], description: "auto: WordPress returns the password by redirect. Manual paste works in both modes. plugin: the answer of /api/profiles/pair." }
         authorizeUrl: { type: string }
         manualUrl: { type: string, description: "The approval link without a return address, for pasting the password. Equals authorizeUrl in manual mode." }
         returnBlocked: { type: boolean, description: "The site refused the link with a return address (a firewall rule against local addresses), so the connection uses manual mode." }
@@ -458,7 +486,8 @@ components:
         title: { type: string }
         detail: { type: string }
         fix: { type: string }
-    SiteCheck: { type: object, description: core.SiteCheck }
+    SiteCheck: { type: object, description: "core.SiteCheck. pairUrl is set when the site has the plugin; authorizeUrl is empty when only the plugin can connect." }
+    ConnectionCheck: { type: object, description: core.ConnectionCheck }
     Post: { type: object, description: "core.Post. `content` is missing in lists." }
     PostPage: { type: object, description: core.PostPage }
     Media: { type: object, description: core.Media }

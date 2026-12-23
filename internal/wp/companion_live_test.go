@@ -22,7 +22,7 @@ import (
 // call must say so. Run once with the plugin active on 6.8 and once without.
 
 func TestLiveCompanion(t *testing.T) {
-	onLiveSites(t, func(t *testing.T, l live) {
+	onBothWays(t, func(t *testing.T, l live) {
 		if !l.check.HasCompanion {
 			companionMissing(t, l)
 			return
@@ -75,7 +75,7 @@ func companionSite(t *testing.T, l live, creds map[string]core.Credentials) {
 	var index struct {
 		Routes map[string]any `json:"routes"`
 	}
-	if _, err := l.client.call(t.Context(), creds["contributor"], http.MethodGet, "newsdesk/v1", nil, nil, &index); err != nil {
+	if _, err := l.client.call(t.Context(), l.admin, http.MethodGet, "newsdesk/v1", nil, nil, &index); err != nil {
 		t.Fatalf("route index: %v", err)
 	}
 	for _, r := range companionRoutes {
@@ -236,7 +236,7 @@ func companionNotes(t *testing.T, l live, creds map[string]core.Credentials) {
 	}
 	// Notes never reach the public site or the comments.
 	var meta []map[string]any
-	if _, err := l.client.call(ctx, creds["admin"], http.MethodGet, "wp/v2/comments", url.Values{"post": {fmt.Sprint(p.ID)}, "status": {"all"}}, nil, &meta); err != nil || len(meta) != 0 {
+	if _, err := l.client.call(ctx, l.admin, http.MethodGet, "wp/v2/comments", url.Values{"post": {fmt.Sprint(p.ID)}, "status": {"all"}}, nil, &meta); err != nil || len(meta) != 0 {
 		t.Errorf("comments: %v, %v", meta, err)
 	}
 	var post map[string]any
@@ -442,7 +442,7 @@ func (l live) createAs(t *testing.T, user string, w core.PostWrite) core.RemoteP
 		t.Fatalf("create as %s: %v", user, err)
 	}
 	t.Cleanup(func() {
-		if _, err := l.client.call(context.Background(), l.cred("admin"), http.MethodDelete, postPath(p.ID), url.Values{"force": {"true"}}, nil, nil); err != nil {
+		if _, err := l.client.call(context.Background(), l.admin, http.MethodDelete, postPath(p.ID), url.Values{"force": {"true"}}, nil, nil); err != nil {
 			t.Errorf("delete post %d: %v", p.ID, err)
 		}
 	})
@@ -453,7 +453,7 @@ func (l live) createAs(t *testing.T, user string, w core.PostWrite) core.RemoteP
 // password, removed again after the test.
 func (l live) newsWriter(t *testing.T) core.Credentials {
 	t.Helper()
-	ctx, admin := t.Context(), l.cred("admin")
+	ctx, admin := t.Context(), l.admin // the plugin does not let anyone manage accounts
 	me, err := l.client.Me(ctx, admin)
 	if err != nil {
 		t.Fatal(err)
@@ -473,13 +473,20 @@ func (l live) newsWriter(t *testing.T) core.Credentials {
 			t.Errorf("delete the News Writer: %v", err)
 		}
 	})
-	var pass struct {
-		Password string `json:"password"`
+	var c core.Credentials
+	if l.cred("admin").Plugin() {
+		if _, c, err = l.client.Pair(ctx, pairingCode(t, l.site.Version, name, l.check.SiteURL), "Test computer"); err != nil {
+			t.Fatalf("pair the News Writer: %v", err)
+		}
+	} else {
+		var pass struct {
+			Password string `json:"password"`
+		}
+		if _, err := l.client.call(ctx, admin, http.MethodPost, fmt.Sprintf("wp/v2/users/%d/application-passwords", user.ID), nil, map[string]any{"name": "NewsDesk test"}, &pass); err != nil {
+			t.Fatalf("application password: %v", err)
+		}
+		c = core.Credentials{RestURL: l.check.RestURL, Username: name, AppPassword: pass.Password}
 	}
-	if _, err := l.client.call(ctx, admin, http.MethodPost, fmt.Sprintf("wp/v2/users/%d/application-passwords", user.ID), nil, map[string]any{"name": "NewsDesk test"}, &pass); err != nil {
-		t.Fatalf("application password: %v", err)
-	}
-	c := core.Credentials{RestURL: l.check.RestURL, Username: name, AppPassword: pass.Password}
 	u, err := l.client.Me(ctx, c)
 	if err != nil || !slices.Equal(u.Roles, []string{"newsdesk_writer"}) || !u.Capabilities["upload_files"] || u.Capabilities["publish_posts"] {
 		t.Fatalf("News Writer: %+v, %v", u, err)

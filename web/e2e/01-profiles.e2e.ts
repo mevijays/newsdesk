@@ -21,7 +21,8 @@ async function reachPasswordForm(page: Page, site: Site) {
   await expect(page.getByText(`${host(site)} is ready to connect.`)).toBeVisible()
   // Connect opens the site's approval page in a new tab; the test pastes a password instead.
   const popup = page.waitForEvent('popup')
-  await page.getByRole('button', { name: 'Connect' }).click()
+  // 7.2 has the plugin, where this is the second choice; 13-plugin covers the first.
+  await page.getByRole('button', { name: site.hasCompanion ? 'Connect without the plugin' : 'Connect', exact: true }).click()
   await (await popup).close()
   await expect(page.getByRole('heading', { name: /^Approve NewsDesk/ })).toBeVisible()
   // 7.2 returns the password by itself; 6.8 asks for it. No firewall blocks the return on the test sites.

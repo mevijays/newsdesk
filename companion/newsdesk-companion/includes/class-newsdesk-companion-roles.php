@@ -30,13 +30,15 @@ class NewsDesk_Companion_Roles {
 	}
 
 	/**
-	 * Runs on activation: adds the role when it is missing and records the version.
+	 * Runs on activation: adds the role when it is missing, creates the tables and
+	 * records the version.
 	 */
 	public static function install() {
 		if ( null === get_role( self::ROLE ) ) {
 			// Role names are stored untranslated, as WordPress does for its own roles.
 			add_role( self::ROLE, 'News Writer', self::capabilities() );
 		}
+		NewsDesk_Companion_Devices::install();
 		update_option( self::VERSION_OPTION, NEWSDESK_COMPANION_VERSION );
 	}
 

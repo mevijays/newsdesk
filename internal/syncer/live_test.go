@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -44,7 +46,8 @@ type liveRun struct {
 	client  *wp.Client
 	http    *http.Client
 	restURL string
-	tag     string // in every name made here
+	admin   core.Credentials // an application password, for cleaning up what the plugin does not allow
+	tag     string           // in every name made here
 	root    *testing.T
 }
 
@@ -84,11 +87,48 @@ func onLive(t *testing.T, f func(t *testing.T, l *liveRun)) {
 			if err != nil || !check.OK {
 				t.Skipf("site %s does not answer: %v", name, err)
 			}
-			b := make([]byte, 4)
-			rand.Read(b)
-			f(t, &liveRun{t: t, site: s, client: client, http: hc, restURL: check.RestURL, tag: "ndsync" + hex.EncodeToString(b), root: t})
+			run := func(t *testing.T, s liveSite, restURL string) {
+				b := make([]byte, 4)
+				rand.Read(b)
+				admin := core.Credentials{RestURL: check.RestURL, Username: "admin", AppPassword: sites[name].AppPasswords["admin"]}
+				f(t, &liveRun{t: t, site: s, client: client, http: hc, restURL: restURL, admin: admin, tag: "ndsync" + hex.EncodeToString(b), root: t})
+			}
+			t.Run("password", func(t *testing.T) { run(t, s, check.RestURL) })
+			if check.PairURL != "" {
+				t.Run("plugin", func(t *testing.T) {
+					s, restURL := paired(t, client, s)
+					run(t, s, restURL)
+				})
+			}
 		})
 	}
+}
+
+// paired connects every account of a site through the NewsDesk plugin.
+func paired(t *testing.T, client *wp.Client, s liveSite) (liveSite, string) {
+	t.Helper()
+	keys, restURL := map[string]string{}, ""
+	for user := range s.AppPasswords {
+		out, err := exec.CommandContext(t.Context(), "docker", "exec", "newsdesk-e2e-tool"+strings.ReplaceAll(s.Version, ".", ""), "wp", "--path=/var/www/html", "eval",
+			fmt.Sprintf(`echo NewsDesk_Companion_Devices::create_code( get_user_by( "login", "%s" )->ID );`, user)).Output()
+		parts := strings.Split(strings.TrimSpace(string(out)), ".")
+		if err != nil || len(parts) != 3 {
+			t.Fatalf("no connection code for %s: %v", user, err)
+		}
+		parts[1] = base64.RawURLEncoding.EncodeToString([]byte(s.TLSURL + "/"))
+		_, cred, err := client.Pair(t.Context(), strings.Join(parts, "."), "Sync test")
+		if err != nil {
+			t.Fatalf("pair %s: %v", user, err)
+		}
+		t.Cleanup(func() {
+			if err := client.RevokeSelf(context.Background(), cred); err != nil {
+				t.Errorf("disconnect %s: %v", user, err)
+			}
+		})
+		keys[user], restURL = cred.AppPassword, cred.RestURL
+	}
+	s.AppPasswords = keys
+	return s, restURL
 }
 
 // liveWorld is one computer signed in as user, with its engine running.
@@ -178,8 +218,8 @@ func (w *liveWorld) cleanUp() {
 
 // delete removes a media item or tag for good; they have no trash.
 func (l *liveRun) delete(kind string, id int64) {
-	req, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("%swp/v2/%s/%d?force=true", l.restURL, kind, id), nil)
-	c := l.cred("admin")
+	c := l.admin
+	req, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("%swp/v2/%s/%d?force=true", c.RestURL, kind, id), nil)
 	req.SetBasicAuth(c.Username, c.AppPassword)
 	resp, err := l.http.Do(req)
 	if err != nil {
