@@ -65,7 +65,7 @@ func TestLiveProcessKill(t *testing.T) {
 		}
 		run := func(d time.Duration) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestLiveProcessKillChild$", "-test.v")
-			cmd.Env = append(os.Environ(), "NEWSDESK_KILL_CHILD="+dir, "NEWSDESK_KILL_SITE="+l.site.TLSURL)
+			cmd.Env = append(os.Environ(), "NEWSDESK_KILL_CHILD="+dir, "NEWSDESK_KILL_SITE="+l.site.TLSURL, "NEWSDESK_KILL_SECRET="+l.cred("editor").AppPassword)
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
@@ -102,7 +102,7 @@ func TestLiveProcessKill(t *testing.T) {
 			if err != nil || len(found) != 1 {
 				t.Errorf("image %s is %d times on the site (%v)", id, len(found), err)
 			}
-			for _, m := range found[1:] { // clean up duplicates too
+			for _, m := range found[min(1, len(found)):] { // clean up duplicates too
 				if strings.Contains(m.AltText, l.tag) {
 					l.delete("media", m.ID)
 				}
@@ -126,7 +126,7 @@ func TestLiveProcessKillChild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		secrets := &fakeSecrets{m: map[string]string{core.ProfileSecret("peditor"): l.cred("editor").AppPassword}}
+		secrets := &fakeSecrets{m: map[string]string{core.ProfileSecret("peditor"): os.Getenv("NEWSDESK_KILL_SECRET")}}
 		e := New(Deps{Store: db, Secrets: secrets, WordPress: l.client, Files: dirFiles(dir)})
 		e.Run(context.Background()) // until killed
 	})
