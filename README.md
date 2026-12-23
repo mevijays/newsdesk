@@ -107,4 +107,4 @@ Signing and the full steps: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Status
 
-1.0.0-beta is the first test version. Windows builds have not yet been tried on a real PC, and the builds are not yet signed.
+1.0.0-beta.3 is the current test version. Windows builds have not yet been tried on a real PC, and the builds are not yet signed.
