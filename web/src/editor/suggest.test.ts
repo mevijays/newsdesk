@@ -1,10 +1,11 @@
-import { Editor } from '@tiptap/core'
+import type { Editor } from '@tiptap/core'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { UndoRedo } from '@tiptap/extensions'
 import { describe, expect, it } from 'vitest'
 import { parseStory, writeStory } from './convert'
 import { schemaExtensions } from './schema'
 import * as s from './suggest'
+import { openEditor } from './testing'
 
 const p = (text: string) => `<!-- wp:paragraph -->\n<p>${text}</p>\n<!-- /wp:paragraph -->`
 const STORY = [
@@ -15,7 +16,7 @@ const STORY = [
 ].join('\n\n')
 
 function setup(content = STORY) {
-  const editor = new Editor({ element: document.createElement('div'), injectCSS: false, extensions: [...schemaExtensions, UndoRedo, s.Suggestions] })
+  const editor = openEditor([...schemaExtensions, UndoRedo, s.Suggestions])
   const story = parseStory(content, editor.schema)
   editor.view.updateState(EditorState.create({ doc: story.doc, plugins: editor.state.plugins }))
   return { editor, view: editor.view, content: () => writeStory(editor.state, story) }

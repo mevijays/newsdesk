@@ -1,13 +1,13 @@
-import { Editor } from '@tiptap/core'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
 import { parseStory, writeStory } from './convert'
 import { schemaExtensions } from './schema'
+import { openEditor } from './testing'
 
 const LIST = '<!-- wp:list -->\n<ul class="wp-block-list"><!-- wp:list-item -->\n<li>one</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->'
 
 function setup(content: string) {
-  const editor = new Editor({ element: document.createElement('div'), injectCSS: false, extensions: schemaExtensions })
+  const editor = openEditor(schemaExtensions)
   const story = parseStory(content, editor.schema)
   editor.view.updateState(EditorState.create({ doc: story.doc, plugins: editor.state.plugins }))
   const press = (key: string, shiftKey = false) =>

@@ -1,9 +1,10 @@
 // Helpers for the tests in this folder.
 
-import { Editor } from '@tiptap/core'
+import { Editor, type Extensions } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
 import { UndoRedo } from '@tiptap/extensions'
+import { afterEach } from 'vitest'
 import type { Media } from '../api/types'
 import { Behaviour, type EditorUi } from './behaviour'
 import type { EditorHost } from './contract'
@@ -32,20 +33,30 @@ export function edit(content: string, index: number, fn: (node: PmNode) => PmNod
 export const fresh = (node: PmNode): PmNode =>
   node.type.create({ ...node.attrs, origin: null }, node.isLeaf ? null : node.content.content.map((n) => (n.isText ? n : fresh(n))), node.marks)
 
+const open: Editor[] = []
+
+// An editor left open reads the page a moment later, when the test's page may be gone.
+afterEach(() => {
+  for (const editor of open.splice(0)) editor.destroy()
+})
+
+/** An editor that is closed after the test. */
+export function openEditor(extensions: Extensions) {
+  const editor = new Editor({ element: document.createElement('div'), injectCSS: false, extensions })
+  open.push(editor)
+  return editor
+}
+
 /** An editor without React, with the same extensions as the story editor. */
 export function makeEditor(content: string, host: Partial<EditorHost> = {}, ui: Partial<EditorUi> = {}) {
-  const editor = new Editor({
-    element: document.createElement('div'),
-    injectCSS: false,
-    extensions: [
-      ...schemaExtensions,
-      UndoRedo,
-      Behaviour.configure({
-        host: () => ({ canUseImages: true, pickImages: async () => [], uploadImage: async () => Promise.reject(new Error('none')), imageUrl: (s) => s, notify: () => {}, ...host }),
-        ui: () => ({ openLink: () => {}, openFind: () => {}, offerEmbed: () => {}, menuKey: () => false, ...ui }),
-      }),
-    ],
-  })
+  const editor = openEditor([
+    ...schemaExtensions,
+    UndoRedo,
+    Behaviour.configure({
+      host: () => ({ canUseImages: true, pickImages: async () => [], uploadImage: async () => Promise.reject(new Error('none')), imageUrl: (s) => s, notify: () => {}, ...host }),
+      ui: () => ({ openLink: () => {}, openFind: () => {}, offerEmbed: () => {}, menuKey: () => false, ...ui }),
+    }),
+  ])
   const story = parseStory(content, editor.schema)
   editor.view.updateState(EditorState.create({ doc: story.doc, plugins: editor.state.plugins }))
   return { editor, content: () => writeStory(editor.state, story) }
